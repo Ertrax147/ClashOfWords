@@ -26,7 +26,17 @@ class MatchEvent {
     required this.caption,
     this.cardId,
     this.destination,
+    this.from,
+    this.source,
   });
+
+  /// La copia de la carta en la partida, para dibujarla en la Hand mientras
+  /// espera su turno de jugarse (ver [MatchViewState.pendingInHand]).
+  final MatchCard? source;
+
+  /// Zona de la que salió la carta, para que el contador de un Deck baje a
+  /// medida que se muestran sus cartas, o `null` si no importa.
+  final Zone? from;
 
   /// Carta que se muestra en grande.
   final GameCard card;
@@ -99,6 +109,37 @@ class MatchViewState {
     for (final move in moves?.moves ?? <MatchMove>[]) move.card.id,
   };
 
+  /// Cartas que ya salieron del Deck de [player] en la partida pero la
+  /// pantalla todavía no muestra: las de los avisos pendientes (sin contar el
+  /// que se ve ahora, que ya salió) y las que viajan. Se suman al largo real
+  /// del Deck para que el contador baje a medida que salen las cartas.
+  int pendingFromDeck(Player player) {
+    final deck = Zone(player, ZoneKind.deck);
+    final waiting = events.skip(1).where((event) => event.from == deck).length;
+    final travelling =
+        moves?.moves.where((move) => move.from == deck).length ?? 0;
+    return waiting + travelling;
+  }
+
+  /// Cartas que [player] ya tiene en su Hand pero la partida ya jugó: las de
+  /// los avisos de "equipó" o "jugó" que todavía no llegan. Se dibujan en la
+  /// Hand hasta que les toca, para que se vea que pasan por ella. No incluye
+  /// las que siguen esperando a que su revelado llegue a la Hand.
+  List<MatchCard> pendingInHand(Player player) {
+    final hand = Zone(player, ZoneKind.hand);
+    bool stillRevealing(MatchEvent event) => events.any(
+      (other) =>
+          other.cardId == event.cardId && other.from?.kind == ZoneKind.deck,
+    );
+    return [
+      for (final event in events)
+        if (event.from == hand &&
+            event.source != null &&
+            !stillRevealing(event))
+          event.source!,
+    ];
+  }
+
   /// Mensajes del registro que se muestran ahora.
   List<String> get visibleLog {
     final visible = logVisible;
@@ -158,6 +199,13 @@ class MatchController extends Notifier<MatchViewState?> {
 
   int _lastBatchId = 0;
 
+  /// Cuántos Clashes se han jugado en la partida, para numerar el registro.
+  int _clashNumber = 0;
+
+  /// Las Creatures y sus valores en el Clash que se está resolviendo, para
+  /// explicarlo en el registro cuando las cartas ya cambiaron de zona.
+  _ClashSnapshot? _clashSnapshot;
+
   @override
   MatchViewState? build() => null;
 
@@ -165,19 +213,22 @@ class MatchController extends Notifier<MatchViewState?> {
   /// jugadores (mientras no exista el Deck Builder).
   ///
   /// [humanDeck] y [systemDeck] permiten elegir los mazos, y [shuffle] en
-  /// `false` respeta su orden: sirve para los tests.
+  /// `false` respeta su orden: sirve para los tests y la demostración.
+  /// [random] reemplaza al azar de [matchRandomProvider], para repetir una
+  /// partida.
   void startMatch(
     CardCatalog catalog, {
     PlayerDeck? humanDeck,
     PlayerDeck? systemDeck,
     bool shuffle = true,
+    Random? random,
   }) {
-    final random = ref.read(matchRandomProvider);
+    final Random matchRandom = random ?? ref.read(matchRandomProvider);
     final match = GameMatch(
-      playerOne: humanDeck ?? randomDeck(catalog.cards, random),
-      playerTwo: systemDeck ?? randomDeck(catalog.cards, random),
+      playerOne: humanDeck ?? randomDeck(catalog.cards, matchRandom),
+      playerTwo: systemDeck ?? randomDeck(catalog.cards, matchRandom),
       shuffle: shuffle,
-      random: random,
+      random: matchRandom,
     );
     state = MatchViewState(
       match: match,
@@ -191,6 +242,8 @@ class MatchController extends Notifier<MatchViewState?> {
       revision: 0,
     );
     _zones = snapshotZones(match);
+    _clashNumber = 0;
+    _clashSnapshot = null;
   }
 
   /// Revela las Creatures del próximo Clash. Si la partida sigue, el
@@ -213,12 +266,16 @@ class MatchController extends Notifier<MatchViewState?> {
           EquippedItem(:final card) => MatchEvent(
             card: card.card,
             cardId: card.id,
+            source: card,
+            from: const Zone(systemPlayer, ZoneKind.hand),
             destination: const Zone(systemPlayer, ZoneKind.creature),
             caption: 'Opponent equipped ${card.card.name}',
           ),
           PlayedEffect(:final card) => MatchEvent(
             card: card.card,
             cardId: card.id,
+            source: card,
+            from: const Zone(systemPlayer, ZoneKind.hand),
             destination: const Zone(systemPlayer, ZoneKind.effects),
             caption: 'Opponent played ${card.card.name}',
           ),
@@ -227,7 +284,7 @@ class MatchController extends Notifier<MatchViewState?> {
     }
     _update([
       for (final event in events) '${event.caption}.',
-      if (match.phase == MatchPhase.finished) _endMessage(match),
+      if (match.phase == MatchPhase.finished) ..._endMessages(match),
     ], newEvents: events);
   }
 
@@ -253,6 +310,7 @@ class MatchController extends Notifier<MatchViewState?> {
     return MatchEvent(
       card: card.card,
       cardId: card.id,
+      from: Zone(player, ZoneKind.deck),
       destination: Zone(
         player,
         card is MatchCard<Creature> ? ZoneKind.creature : ZoneKind.hand,
@@ -290,7 +348,7 @@ class MatchController extends Notifier<MatchViewState?> {
           messages.add('${event.caption}.');
         }
         if (match.phase == MatchPhase.finished) {
-          messages.add(_endMessage(match));
+          messages.addAll(_endMessages(match));
         }
       default:
         return 'This card cannot be played.';
@@ -313,6 +371,7 @@ class MatchController extends Notifier<MatchViewState?> {
       for (final player in Player.values)
         player: match.area(player).discardStack.length,
     };
+    _clashSnapshot = _ClashSnapshot.of(match, ++_clashNumber);
 
     match.resolveClash();
     if (match.phase == MatchPhase.afterClash) {
@@ -398,6 +457,7 @@ class MatchController extends Notifier<MatchViewState?> {
         MatchEvent(
           card: stolen.card,
           cardId: stolen.id,
+          from: const Zone(systemPlayer, ZoneKind.deck),
           destination: const Zone(humanPlayer, ZoneKind.trophy),
           caption: "You took ${stolen.card.name} from your opponent's Deck",
         ),
@@ -409,7 +469,9 @@ class MatchController extends Notifier<MatchViewState?> {
         messages.add('${event.caption}.');
       }
     }
-    if (match.phase == MatchPhase.finished) messages.add(_endMessage(match));
+    if (match.phase == MatchPhase.finished) {
+      messages.addAll(_endMessages(match));
+    }
     _update(messages, newEvents: events);
     return null;
   }
@@ -427,7 +489,15 @@ class MatchController extends Notifier<MatchViewState?> {
     MatchCard? movedByCommitment,
   }) {
     final result = match.lastClashResult!;
-    final messages = [...first, describe(result)];
+    final snapshot = _clashSnapshot;
+    final messages = [
+      ...first,
+      if (snapshot != null) ...[
+        snapshot.header,
+        explainClash(result, snapshot.first.stats, snapshot.second.stats),
+      ],
+      describe(result),
+    ];
     if (result case ClashWin(:final winner)) {
       final loser = winner == ClashSide.first ? Player.two : Player.one;
       if (match.hasPassive(loser, InitialEffectKind.tolerance)) {
@@ -490,6 +560,16 @@ class MatchController extends Notifier<MatchViewState?> {
 
   String _who(Player player) => player == humanPlayer ? 'You' : 'Opponent';
 
+  /// Líneas del registro cuando la partida termina: por qué terminó, qué pasa
+  /// con las cartas de la mesa y el resultado. La última siempre empieza con
+  /// "Match over.".
+  List<String> _endMessages(GameMatch match) => [
+    endReasonText(match),
+    'Creatures still on the table go back to their Discard Stacks without '
+        'a Clash.',
+    _endMessage(match),
+  ];
+
   String _endMessage(GameMatch match) {
     final result = match.result;
     final mine = humanPlayer == Player.one
@@ -505,6 +585,22 @@ class MatchController extends Notifier<MatchViewState?> {
     };
     return 'Match over. $outcome Trophies: $mine - $theirs.';
   }
+}
+
+/// Explica en inglés por qué terminó la partida: un jugador se quedó sin
+/// cartas para revelar la siguiente Creature.
+String endReasonText(GameMatch match) {
+  final ranOut = match.ranOutOfCards;
+  final who = switch ((
+    ranOut.contains(humanPlayer),
+    ranOut.contains(systemPlayer),
+  )) {
+    (true, true) => 'Both of you have',
+    (true, false) => 'You have',
+    (false, true) => 'Your opponent has',
+    (false, false) => 'A player has',
+  };
+  return 'The match ends: $who no cards left to reveal a Creature.';
 }
 
 /// Explica en inglés, para el estudiante, por qué no puede jugar una carta.
@@ -540,6 +636,85 @@ String describe(ClashResult result) => switch (result) {
     "Tie! ${reason == TieReason.sameClass ? 'Same Class' : 'Same Power'}. "
         'The next Clash decides it.',
 };
+
+/// Explica en inglés, para el estudiante, qué regla decidió el Clash entre
+/// las Creatures con los valores [first] y [second] (RF-04, CU-01).
+String explainClash(ClashResult result, ClashStats first, ClashStats second) {
+  String rarity(ClashStats stats) => _capitalize(stats.rarity.name);
+  switch (result) {
+    case ClashWin(:final winner, :final reason):
+      final won = winner == ClashSide.first ? first : second;
+      final lost = winner == ClashSide.first ? second : first;
+      return switch (reason) {
+        WinReason.rarity =>
+          '${rarity(won)} beats ${rarity(lost)}: the higher Rarity wins.',
+        WinReason.power =>
+          'Both are ${rarity(won)} with different Classes, so Power decides: '
+              '${won.power} beats ${lost.power}.',
+        WinReason.commitment => 'Commitment turns the lost Clash into a win.',
+      };
+    case ClashTie(:final reason):
+      final shared = first.classes
+          .where(second.classes.contains)
+          .map((c) => c.name)
+          .join(', ');
+      return switch (reason) {
+        TieReason.sameClass =>
+          'Both are ${rarity(first)} and share the Class $shared: '
+              'it is a Tie, whatever the Power.',
+        TieReason.samePower =>
+          'Both are ${rarity(first)} with different Classes and the same '
+              'Power (${first.power}): it is a Tie.',
+      };
+  }
+}
+
+String _capitalize(String text) =>
+    text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
+
+/// Si [message] del registro es la línea que abre un Clash, para destacarla.
+bool isClashHeader(String message) => message.startsWith('Clash ');
+
+/// Una Creature enfrentada en un Clash, con sus valores en ese momento.
+class _ClashSide {
+  const _ClashSide(this.name, this.stats);
+
+  final String name;
+  final ClashStats stats;
+
+  String get label =>
+      '$name (${_capitalize(stats.rarity.name)} · Power ${stats.power} · '
+      '${stats.classes.map((c) => c.name).join(', ')})';
+}
+
+/// Las dos Creatures de un Clash antes de resolverlo.
+class _ClashSnapshot {
+  const _ClashSnapshot(this.number, this.first, this.second);
+
+  /// Toma las Creatures en la mesa de [match], o `null` si falta alguna.
+  static _ClashSnapshot? of(GameMatch match, int number) {
+    _ClashSide? sideOf(Player player) {
+      final inPlay = match.area(player).creatureInPlay;
+      final stats = match.statsOf(player);
+      if (inPlay == null || stats == null) return null;
+      return _ClashSide(inPlay.creature.card.name, stats);
+    }
+
+    final first = sideOf(humanPlayer);
+    final second = sideOf(systemPlayer);
+    return first == null || second == null
+        ? null
+        : _ClashSnapshot(number, first, second);
+  }
+
+  final int number;
+  final _ClashSide first;
+  final _ClashSide second;
+
+  /// Línea del registro que dice qué Creatures se enfrentaron.
+  String get header =>
+      'Clash $number · You: ${first.label} vs Opponent: ${second.label}';
+}
 
 /// Partida en curso de la pantalla de juego.
 final matchControllerProvider =

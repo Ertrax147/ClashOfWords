@@ -245,7 +245,10 @@ class _Board extends StatelessWidget {
         _cell(
           ZoneMarker(
             zone: Zone(player, ZoneKind.deck),
-            child: DeckPile(count: area.deck.length, height: cardHeight),
+            child: DeckPile(
+              count: area.deck.length + view.pendingFromDeck(player),
+              height: cardHeight,
+            ),
           ),
         ),
         _CreatureSlot(view: view, player: player, height: cardHeight),
@@ -335,12 +338,18 @@ class _Board extends StatelessWidget {
     final tied = Player.values
         .map((player) => match.area(player).tiedCards.length)
         .reduce((a, b) => a + b);
-    // Mientras las cartas viajan, el resultado lo muestra la animación.
+    // El resultado del Clash anterior se ve hasta que se revela el siguiente:
+    // una vez que empieza un Clash nuevo ya no corresponde.
+    final showResult = match.phase == MatchPhase.reveal;
+    // Mientras las cartas viajan, el resultado lo muestra la animación. Al
+    // terminar la partida se explica por qué terminó.
     final text = view.animating
         ? ''
+        : match.phase == MatchPhase.finished
+        ? endReasonText(match)
         : match.hasPendingTie
         ? 'Tie pending: $tied cards wait for the next Clash'
-        : view.lastResult == null
+        : view.lastResult == null || !showResult
         ? ''
         : describe(view.lastResult!);
     return Text(
@@ -647,12 +656,18 @@ class _SidePanel extends ConsumerWidget {
                 children: [
                   for (final message in view.visibleLog.reversed)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: EdgeInsets.only(
+                        top: isClashHeader(message) ? 8 : 2,
+                        bottom: 2,
+                      ),
                       child: Text(
                         message,
                         style: TextStyle(
                           color: _textColor,
                           fontSize: compact ? 12 : 13,
+                          fontWeight: isClashHeader(message)
+                              ? FontWeight.bold
+                              : null,
                         ),
                       ),
                     ),
@@ -688,7 +703,10 @@ class _SidePanel extends ConsumerWidget {
     required bool interactive,
   }) {
     final match = view.match;
-    final hand = _shown(view, match.area(player).hand);
+    final hand = [
+      ..._shown(view, match.area(player).hand),
+      ...view.pendingInHand(player),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

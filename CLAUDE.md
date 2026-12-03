@@ -93,6 +93,14 @@ Lo que el equipo decidió, según el contrato de la API v1.0 y el SRS actualizad
 - La app sigue clean architecture por funcionalidad: cada carpeta de `lib/features/` tiene `domain/`, `data/` y `presentation/`. El estado se maneja con Riverpod.
 - Catálogo: 422 cartas en `assets/catalog/cards.json`, con imágenes en `assets/cards/<id>.jpg`, leídas a través de la interfaz `CatalogRepository`.
 - Cada copia de una carta en la partida es una `MatchCard` con su dueño: el Discard Stack solo guarda cartas propias y el Trophy Stack solo cartas del rival.
+- Las reglas del mazo (RF-03) y el mazo inicial (RF-11) están en el motor: `validateDeck` y `starterDeck`.
+
+**Prototipo de la presentación del frontend** (probablemente se rediseña; no es la versión final)
+
+- El Deck Builder, el modo demostración ("Demo mode", con mazos y semillas fijas), el visor de catálogo, la vista ampliada de carta y las pantallas compactas para teléfonos se hicieron para la presentación del frontend (`lib/features/deck_builder`, `lib/features/demo`, `lib/features/catalog/presentation`).
+- Los mazos se guardan con `shared_preferences` detrás de la interfaz `DeckRepository`. Es provisional: la decisión vigente es SQLite con drift.
+- El Deck Builder y la demo no dejan elegir como Initial Effect a Diversity, Honesty, Generosity ni Creativity (`undecidedInitialEffects`), porque no estaban decididos cuando se hicieron. La partida normal sí los usa.
+- El build release de Android tiene R8 apagado (`isMinifyEnabled = false`), porque borraba métodos que `shared_preferences` necesita. Revisarlo si cambia el almacenamiento.
 
 **Decidido, aún no implementado** (el repo todavía no usa Supabase, drift ni Nearby Connections)
 

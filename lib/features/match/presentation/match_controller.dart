@@ -13,6 +13,19 @@ const humanPlayer = Player.one;
 /// Jugador que controla el sistema.
 const systemPlayer = Player.two;
 
+/// Nivel del rival controlado por el sistema (RF-15).
+///
+/// La única diferencia entre niveles es la composición de su mazo: en Fácil
+/// sale al azar, y en Normal los Items y Effects van acordes a las Class de
+/// sus Creatures, que es lo que ya arma [starterDeck].
+enum OpponentDifficulty {
+  /// Mazo al azar, sin considerar la correspondencia de Class (RF-15).
+  easy,
+
+  /// Items y Effects acordes a las Class de sus Creatures (RF-15).
+  normal,
+}
+
 /// Generador de números al azar de las partidas. Los tests lo reemplazan
 /// por uno con semilla fija para que las partidas sean reproducibles.
 final matchRandomProvider = Provider<Random>((ref) => Random());
@@ -63,11 +76,16 @@ class MatchViewState {
     required this.catalog,
     required this.log,
     required this.revision,
+    required this.difficulty,
     this.lastResult,
     this.events = const [],
     this.moves,
     this.logVisible,
   });
+
+  /// Nivel con el que se empezó la partida, para conservarlo al reiniciar
+  /// desde "Play again" (RF-15).
+  final OpponentDifficulty difficulty;
 
   /// Cuántos mensajes del registro se muestran mientras hay animaciones
   /// pendientes, o `null` si se muestran todos. Así el registro no cuenta
@@ -167,6 +185,7 @@ class MatchViewState {
       catalog: catalog,
       log: log ?? this.log,
       revision: revision + 1,
+      difficulty: difficulty,
       lastResult: lastResult ?? this.lastResult,
       events: newEvents,
       moves: newMoves,
@@ -183,8 +202,10 @@ class MatchViewState {
       match.awaitingCommitment == humanPlayer;
 }
 
-/// Controla una partida contra el sistema en nivel Fácil (RF-15).
+/// Controla una partida contra el sistema, en nivel Fácil o Normal (RF-15).
 ///
+/// El rival todavía no usa las habilidades activas de su Initial Effect, así
+/// que juega igual en ambos niveles: lo que cambia es su mazo.
 /// El estado es `null` mientras no haya una partida empezada.
 class MatchController extends Notifier<MatchViewState?> {
   static const _opponent = EasyOpponent(systemPlayer);
@@ -216,17 +237,32 @@ class MatchController extends Notifier<MatchViewState?> {
   /// `false` respeta su orden: sirve para los tests y la demostración.
   /// [random] reemplaza al azar de [matchRandomProvider], para repetir una
   /// partida.
+  ///
+  /// [difficulty] elige cómo arma el rival su mazo cuando no se da
+  /// [systemDeck] (RF-15): Fácil usa un mazo al azar y Normal, [starterDeck]
+  /// con Items y Effects acordes a las Class de sus Creatures.
   void startMatch(
     CardCatalog catalog, {
     PlayerDeck? humanDeck,
     PlayerDeck? systemDeck,
+    OpponentDifficulty difficulty = OpponentDifficulty.easy,
     bool shuffle = true,
     Random? random,
   }) {
     final Random matchRandom = random ?? ref.read(matchRandomProvider);
     final match = GameMatch(
+      // El mazo del humano va primero para no cambiar el azar del nivel
+      // Fácil, que ya existía.
       playerOne: humanDeck ?? randomDeck(catalog.cards, matchRandom),
-      playerTwo: systemDeck ?? randomDeck(catalog.cards, matchRandom),
+      playerTwo:
+          systemDeck ??
+          switch (difficulty) {
+            OpponentDifficulty.easy => randomDeck(catalog.cards, matchRandom),
+            OpponentDifficulty.normal => starterDeck(
+              catalog.cards,
+              matchRandom,
+            ),
+          },
       shuffle: shuffle,
       random: matchRandom,
     );
@@ -240,6 +276,7 @@ class MatchController extends Notifier<MatchViewState?> {
             '${match.area(systemPlayer).initialEffect.card.name}.',
       ],
       revision: 0,
+      difficulty: difficulty,
     );
     _zones = snapshotZones(match);
     _clashNumber = 0;
@@ -550,6 +587,7 @@ class MatchController extends Notifier<MatchViewState?> {
       catalog: current.catalog,
       log: [...current.log, ...messages],
       revision: current.revision + 1,
+      difficulty: current.difficulty,
       lastResult: lastResult ?? current.lastResult,
       events: allEvents,
       moves: batch,

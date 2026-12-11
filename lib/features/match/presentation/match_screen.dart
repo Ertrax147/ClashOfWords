@@ -596,7 +596,8 @@ class _SidePanel extends ConsumerWidget {
       MatchPhase.finished => (
         _finalText(match),
         'Play again',
-        () => controller.startMatch(view.catalog),
+        // Reinicia conservando el nivel con el que se empezó (RF-15).
+        () => controller.startMatch(view.catalog, difficulty: view.difficulty),
       ),
     };
 

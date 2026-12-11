@@ -108,26 +108,36 @@ class HomeScreen extends ConsumerWidget {
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
+    // Con mazo activo juegas con él; el rival lo arma el sistema según el
+    // nivel elegido (RF-15).
+    void playVsSystem(OpponentDifficulty difficulty) {
+      ref
+          .read(matchControllerProvider.notifier)
+          .startMatch(
+            catalog,
+            difficulty: difficulty,
+            humanDeck: activeDeck == null
+                ? null
+                : PlayerDeck(
+                    cards: activeDeck.cardsIn(catalog),
+                    initialEffect: activeDeck.initialEffectIn(catalog)!,
+                  ),
+          );
+      open(const MatchScreen());
+    }
+
     final buttons = <Widget>[
       FilledButton.icon(
         icon: const Icon(Icons.smart_toy_outlined),
         label: const Text('Play vs System (Easy)'),
         style: FilledButton.styleFrom(padding: padding, textStyle: textStyle),
-        onPressed: () {
-          // Con mazo activo juegas con él; el rival siempre usa uno al azar.
-          ref
-              .read(matchControllerProvider.notifier)
-              .startMatch(
-                catalog,
-                humanDeck: activeDeck == null
-                    ? null
-                    : PlayerDeck(
-                        cards: activeDeck.cardsIn(catalog),
-                        initialEffect: activeDeck.initialEffectIn(catalog)!,
-                      ),
-              );
-          open(const MatchScreen());
-        },
+        onPressed: () => playVsSystem(OpponentDifficulty.easy),
+      ),
+      FilledButton.icon(
+        icon: const Icon(Icons.smart_toy_outlined),
+        label: const Text('Play vs System (Normal)'),
+        style: FilledButton.styleFrom(padding: padding, textStyle: textStyle),
+        onPressed: () => playVsSystem(OpponentDifficulty.normal),
       ),
       OutlinedButton.icon(
         icon: const Icon(Icons.slideshow),

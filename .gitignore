@@ -32,6 +32,9 @@ migrate_working_dir/
 /build/
 **/build/
 
+# FVM: el pin de versión vive en .fvmrc; .fvm/ es generado localmente por FVM
+.fvm/
+
 # Symbolication and obfuscation related
 app.*.symbols
 app.*.map.json

@@ -8,7 +8,7 @@ Los requisitos completos están en [docs/SRS.md](docs/SRS.md).
 
 ## Requisitos
 
-- [Flutter](https://docs.flutter.dev/get-started/install) 3.41 o superior (incluye Dart 3.11).
+- [Flutter](https://docs.flutter.dev/get-started/install) 3.41.6, que incluye Dart 3.11.4 (canal `stable`). El repositorio fija estas versiones exactas en [`.fvmrc`](.fvmrc).
 - Android SDK, instalado con Android Studio.
 - Un emulador de tablet o una tablet con Android 8.0 o superior.
 
@@ -28,6 +28,8 @@ flutter run
 ```
 
 `flutter pub get` instala las dependencias de la app y del motor del juego de una sola vez, porque el proyecto es un *workspace* de Dart.
+
+El archivo [`.fvmrc`](.fvmrc) fija Flutter 3.41.6 para el proyecto. Si usas [FVM](https://fvm.app), ejecuta `fvm use 3.41.6` para activar esa versión (descarga el SDK, lo enlaza al proyecto y lo deja seleccionado) y luego corre los comandos con `fvm flutter`, por ejemplo `fvm flutter pub get` y `fvm flutter run`. Si no usas FVM, basta con tener Flutter 3.41.6 en el `PATH` (el archivo no afecta al `flutter` del sistema).
 
 ## Cómo correr los tests
 

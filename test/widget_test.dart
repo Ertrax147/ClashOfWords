@@ -3,6 +3,7 @@ import 'package:clash_of_words/features/auth/auth_providers.dart';
 import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sesión fija de estudiante, para no depender de `SharedPreferences`.
 class _FixedSession extends SessionController {
@@ -12,6 +13,8 @@ class _FixedSession extends SessionController {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('the home screen loads the cards and offers a match', (
     tester,
   ) async {
@@ -27,7 +30,22 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
 
-    expect(find.text('Clash of Words'), findsOneWidget);
+    expect(find.text('ana'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
+
+    await tester.tap(find.text('Play'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    // Sin `pumpAndSettle`: la selección de modo tiene un indicador de
+    // progreso mientras carga el catálogo, que gira indefinidamente.
+    for (
+      var i = 0;
+      i < 50 && find.text('Play vs System (Easy)').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
     expect(find.text('Play vs System (Easy)'), findsOneWidget);
   });
 }

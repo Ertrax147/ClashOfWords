@@ -4,6 +4,7 @@ import 'package:clash_of_words/features/auth/presentation/session_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sesión fija para los tests, sin pasar por `SharedPreferences`.
 class _FixedSession extends SessionController {
@@ -17,6 +18,9 @@ class _FixedSession extends SessionController {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // El menú del estudiante lee el perfil (coins) con SharedPreferences.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   ProviderContainer containerWith(AppUser? user) {
     final container = ProviderContainer(
@@ -52,7 +56,7 @@ void main() {
       containerWith(const Student(id: '1', username: 'ana', courseId: '')),
     );
 
-    expect(find.text('Not you? Switch user'), findsOne);
+    expect(find.text('Sign out'), findsOne);
   });
 
   testWidgets('shows the teacher panel for a teacher session', (

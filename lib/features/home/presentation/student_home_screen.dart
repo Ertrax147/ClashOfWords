@@ -6,6 +6,7 @@ import '../../auth/domain/app_user.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../../deck_builder/presentation/deck_builder_screen.dart';
 import '../../demo/presentation/demo_setup_screen.dart';
+import '../../history/presentation/history_screen.dart';
 import '../../profile/profile_providers.dart';
 import 'mode_selection_screen.dart';
 import 'widgets/coming_soon_screen.dart';
@@ -53,7 +54,7 @@ class StudentHomeScreen extends ConsumerWidget {
       _MenuItem(
         icon: Icons.history_outlined,
         label: 'History',
-        onTap: () => open(const ComingSoonScreen(title: 'History')),
+        onTap: () => open(const HistoryScreen()),
       ),
       _MenuItem(
         icon: Icons.collections_bookmark_outlined,

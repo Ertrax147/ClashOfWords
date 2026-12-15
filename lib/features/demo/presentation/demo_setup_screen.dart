@@ -76,6 +76,7 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
           systemDeck: rivalDeck,
           shuffle: !fixed,
           random: fixed ? Random(demoMatchSeed) : null,
+          recordHistory: false,
         );
     Navigator.of(
       context,

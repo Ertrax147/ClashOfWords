@@ -45,7 +45,7 @@ void main() {
   ) async {
     await pump(tester, containerWith(null));
 
-    expect(find.text('Enter'), findsOne);
+    expect(find.text('Sign In'), findsOne);
   });
 
   testWidgets("shows the student's menu for a student session", (tester) async {

@@ -1,18 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+
 /// Fondo morado oscuro de las ventanas de la tienda.
-const shopPanelColor = Color(0xFF1C1033);
+const shopPanelColor = AppColors.panel;
 
 /// Borde morado de las ventanas de la tienda.
-const shopBorderColor = Color(0xFF8E44D6);
-
-/// Botón grande naranja de la tienda.
-final ButtonStyle shopOrangeButton = FilledButton.styleFrom(
-  backgroundColor: const Color(0xFFFFA726),
-  foregroundColor: Colors.black87,
-  minimumSize: const Size(double.infinity, 56),
-  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-);
+const shopBorderColor = AppColors.panelBorder;
 
 /// Marco común de las ventanas modales de la tienda: fondo morado oscuro,
 /// borde morado, un [icon] a la izquierda del [title] y una X para cerrar.
@@ -49,12 +43,13 @@ class ShopDialogFrame extends StatelessWidget {
       insetPadding: const EdgeInsets.all(16),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Container(
-          decoration: BoxDecoration(
-            color: shopPanelColor,
+        child: Material(
+          color: shopPanelColor,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: shopBorderColor, width: 2),
+            side: const BorderSide(color: shopBorderColor, width: 2),
           ),
+          clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -68,10 +63,7 @@ class ShopDialogFrame extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
                     IconButton(

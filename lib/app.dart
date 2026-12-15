@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/session_gate.dart';
 
 /// Raíz de la app: tema y pantalla inicial.
@@ -12,12 +13,7 @@ class ClashOfWordsApp extends StatelessWidget {
     return MaterialApp(
       title: 'Clash of Words',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: buildAppTheme(),
       home: const SessionGate(),
     );
   }

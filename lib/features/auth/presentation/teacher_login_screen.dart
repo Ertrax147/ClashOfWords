@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
 import '../domain/auth_repository.dart';
+import 'student_login_screen.dart';
 
 /// Login del profesor: credenciales y, después, un código de seguridad
 /// (RF-01).
@@ -74,18 +79,33 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Teacher Login')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
+      extendBodyBehindAppBar: false,
+      body: AppBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: _challenge == null
-                    ? _credentialsForm()
-                    : _codeForm(_challenge!),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: AppPanel(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RoleSelector(
+                        teacherSelected: true,
+                        onStudent: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(height: 16),
+                      ..._challenge == null
+                          ? _credentialsForm()
+                          : _codeForm(_challenge!),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -117,9 +137,8 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
     ),
     const SizedBox(height: 16),
     ..._errorText(),
-    FilledButton(
+    GradientButton(
       onPressed: _submitting ? null : _submitCredentials,
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
       child: const Text('Sign in'),
     ),
   ];
@@ -140,9 +159,8 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
     ),
     const SizedBox(height: 16),
     ..._errorText(),
-    FilledButton(
+    GradientButton(
       onPressed: _submitting ? null : _submitCode,
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
       child: const Text('Verify'),
     ),
   ];
@@ -151,7 +169,7 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
     final error = _error;
     if (error == null) return const [];
     return [
-      Text(error, style: const TextStyle(color: Colors.redAccent)),
+      Text(error, style: const TextStyle(color: AppColors.error)),
       const SizedBox(height: 12),
     ];
   }

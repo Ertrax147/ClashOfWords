@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+
+import 'app_colors.dart';
+import 'app_transitions.dart';
+
+/// Alto mínimo de los controles táctiles, en dp (RNF-10).
+const double minTouchTarget = 48;
+
+/// Tamaño mínimo del texto, en pt (RNF-10).
+const double minFontSize = 14;
+
+/// Fuente redondeada de los títulos y botones (Fredoka, en `assets/fonts`).
+const _heading = 'Fredoka';
+
+/// Tema común de la app: fondo liso, texto de 14 pt o más, botones grandes
+/// y transiciones simples (RNF-10).
+ThemeData buildAppTheme() {
+  const scheme = ColorScheme.dark(
+    primary: AppColors.primaryEnd,
+    onPrimary: AppColors.onPrimary,
+    secondary: AppColors.accent,
+    onSecondary: AppColors.textPrimary,
+    surface: AppColors.panel,
+    onSurface: AppColors.textPrimary,
+    error: AppColors.error,
+    onError: AppColors.onPrimary,
+  );
+
+  // Ningún estilo baja de 14 pt, ni siquiera los de apoyo (labelSmall, etc.).
+  const textTheme = TextTheme(
+    displayLarge: TextStyle(
+      fontFamily: _heading,
+      fontSize: 40,
+      fontWeight: FontWeight.w700,
+    ),
+    displayMedium: TextStyle(
+      fontFamily: _heading,
+      fontSize: 34,
+      fontWeight: FontWeight.w800,
+    ),
+    displaySmall: TextStyle(
+      fontFamily: _heading,
+      fontSize: 30,
+      fontWeight: FontWeight.w800,
+    ),
+    headlineLarge: TextStyle(
+      fontFamily: _heading,
+      fontSize: 28,
+      fontWeight: FontWeight.w700,
+    ),
+    headlineMedium: TextStyle(
+      fontFamily: _heading,
+      fontSize: 24,
+      fontWeight: FontWeight.w700,
+    ),
+    headlineSmall: TextStyle(
+      fontFamily: _heading,
+      fontSize: 22,
+      fontWeight: FontWeight.w700,
+    ),
+    titleLarge: TextStyle(
+      fontFamily: _heading,
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+    ),
+    titleMedium: TextStyle(
+      fontFamily: _heading,
+      fontSize: 18,
+      fontWeight: FontWeight.w600,
+    ),
+    titleSmall: TextStyle(
+      fontFamily: _heading,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+    ),
+    bodyLarge: TextStyle(fontSize: 18),
+    bodyMedium: TextStyle(fontSize: 16),
+    bodySmall: TextStyle(fontSize: minFontSize),
+    labelLarge: TextStyle(
+      fontFamily: _heading,
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    ),
+    labelMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+    labelSmall: TextStyle(fontSize: minFontSize, fontWeight: FontWeight.w600),
+  );
+
+  final bigButtonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(14),
+  );
+  const bigButtonSize = Size(minTouchTarget, 56);
+
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: AppColors.backgroundBottom,
+    // Ondas simples en vez del destello InkSparkle, que usa un shader.
+    splashFactory: InkRipple.splashFactory,
+    canvasColor: AppColors.panel,
+    textTheme: textTheme.apply(
+      bodyColor: AppColors.textPrimary,
+      displayColor: AppColors.textPrimary,
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeSlidePageTransitionsBuilder(),
+        TargetPlatform.iOS: FadeSlidePageTransitionsBuilder(),
+        TargetPlatform.windows: FadeSlidePageTransitionsBuilder(),
+        TargetPlatform.macOS: FadeSlidePageTransitionsBuilder(),
+        TargetPlatform.linux: FadeSlidePageTransitionsBuilder(),
+        TargetPlatform.fuchsia: FadeSlidePageTransitionsBuilder(),
+      },
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AppColors.panel,
+      foregroundColor: AppColors.textPrimary,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        fontFamily: _heading,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textPrimary,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primaryEnd,
+        foregroundColor: AppColors.onPrimary,
+        disabledBackgroundColor: AppColors.panel,
+        disabledForegroundColor: AppColors.lavender,
+        minimumSize: bigButtonSize,
+        textStyle: const TextStyle(
+          fontFamily: _heading,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: bigButtonShape,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        disabledForegroundColor: AppColors.lavender,
+        side: const BorderSide(color: AppColors.panelBorder, width: 2),
+        minimumSize: bigButtonSize,
+        textStyle: const TextStyle(
+          fontFamily: _heading,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: bigButtonShape,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+        textStyle: const TextStyle(
+          fontFamily: _heading,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AppColors.input,
+      labelStyle: const TextStyle(fontSize: 16, color: AppColors.lavender),
+      hintStyle: const TextStyle(fontSize: 16, color: AppColors.lavender),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.panelBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.panelBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primaryEnd, width: 2),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: AppColors.panel,
+      selectedColor: AppColors.panelBorder,
+      side: const BorderSide(color: AppColors.panelBorder),
+      labelStyle: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
+      secondaryLabelStyle: const TextStyle(
+        fontSize: 16,
+        color: AppColors.textPrimary,
+      ),
+      checkmarkColor: AppColors.textPrimary,
+    ),
+    dialogTheme: const DialogThemeData(backgroundColor: AppColors.panel),
+    dividerTheme: const DividerThemeData(color: AppColors.panelBorder),
+  );
+}

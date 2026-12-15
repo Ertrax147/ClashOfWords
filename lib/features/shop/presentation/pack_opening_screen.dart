@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
@@ -85,7 +87,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView> {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: _allRevealed ? Colors.lightGreenAccent : Colors.white70,
+              color: _allRevealed ? AppColors.success : AppColors.lavender,
             ),
           ),
           const SizedBox(height: 16),
@@ -113,20 +115,13 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView> {
                 child: Text(
                   widget.error!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.redAccent),
+                  style: const TextStyle(color: AppColors.error),
                 ),
               ),
             if (widget.onBuyAnother != null)
-              FilledButton(
+              GradientButton(
                 onPressed: widget.onBuyAnother,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF7E3FD6),
-                  minimumSize: const Size(double.infinity, 56),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                style: GradientButtonStyle.secondary,
                 child: const Text('Buy Another Pack'),
               ),
             TextButton(
@@ -230,7 +225,11 @@ class _CardBack extends StatelessWidget {
         border: Border.all(color: Colors.white70, width: 3),
       ),
       child: Center(
-        child: Icon(Icons.help_outline, size: height * 0.3, color: Colors.white),
+        child: Icon(
+          Icons.help_outline,
+          size: height * 0.3,
+          color: Colors.white,
+        ),
       ),
     );
   }

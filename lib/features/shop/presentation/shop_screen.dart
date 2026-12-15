@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connectivity/connectivity_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
 import '../data/local_shop_repository.dart';
@@ -46,10 +48,8 @@ void refreshAfterShop(WidgetRef ref) {
 }
 
 /// Abre la tienda como ventana modal (CU-11).
-Future<void> showShopDialog(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => const ShopScreen(),
-);
+Future<void> showShopDialog(BuildContext context) =>
+    showDialog<void>(context: context, builder: (_) => const ShopScreen());
 
 /// Fila "Your Balance:" con el saldo en amarillo.
 class BalanceRow extends ConsumerWidget {
@@ -64,14 +64,15 @@ class BalanceRow extends ConsumerWidget {
         const Expanded(
           child: Text('Your Balance:', style: TextStyle(fontSize: 16)),
         ),
-        const Icon(Icons.monetization_on, color: Colors.amber),
+        const Icon(Icons.monetization_on, color: AppColors.orange),
         const SizedBox(width: 4),
         Text(
           '${coins ?? '…'} Coins',
           style: const TextStyle(
+            fontFamily: 'Fredoka',
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Colors.amber,
+            color: AppColors.orange,
           ),
         ),
       ],
@@ -134,8 +135,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final opening = _opening;
 
     return ShopDialogFrame(
-      icon: Icons.lock_outline,
-      iconColor: Colors.amber,
+      icon: Icons.shopping_bag,
+      iconColor: AppColors.orange,
       title: 'Vocabulary Card Shop',
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -156,12 +157,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               'Expands your collection with 3 randomly selected words from '
               'the active catalog',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: AppColors.lavender),
             ),
             const SizedBox(height: 16),
-            FilledButton(
+            GradientButton(
               onPressed: _busy ? null : _buy,
-              style: shopOrangeButton,
               child: Text('Buy Pack for $price Coins'),
             ),
             if (_error != null) ...[
@@ -169,7 +169,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 16),
+                style: const TextStyle(color: AppColors.error, fontSize: 16),
               ),
             ],
             if (showConnectivitySwitch)
@@ -192,7 +192,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   }
 }
 
-/// Imagen del sobre: el logo del juego sobre fondo verde.
+/// Imagen provisional del sobre: el nombre del juego sobre morado y magenta.
 class _PackImage extends StatelessWidget {
   const _PackImage();
 
@@ -203,10 +203,19 @@ class _PackImage extends StatelessWidget {
         width: 150,
         height: 190,
         decoration: BoxDecoration(
-          color: const Color(0xFF2E9E4F),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.accent, AppColors.magenta],
+          ),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white54, width: 2),
-          boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black54)],
+          border: Border.all(color: AppColors.lavender, width: 2),
+          boxShadow: [
+            BoxShadow(
+              blurRadius: 18,
+              color: AppColors.accent.withValues(alpha: 0.6),
+            ),
+          ],
         ),
         alignment: Alignment.center,
         child: const Text(

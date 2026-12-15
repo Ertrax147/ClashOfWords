@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_background.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_detail.dart';
@@ -73,35 +75,36 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final catalogState = ref.watch(catalogProvider);
     final collectionState = ref.watch(collectionProvider);
     return Scaffold(
-      backgroundColor: const Color(0xFF1B2636),
-      appBar: AppBar(
-        title: const Text('Collection'),
-        backgroundColor: const Color(0xFF111A27),
-      ),
-      body: catalogState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Text(
-            'Could not load the cards: $error',
-            style: const TextStyle(color: Colors.redAccent),
-          ),
-        ),
-        data: (catalog) => collectionState.when(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(title: const Text('Collection')),
+      body: AppBackground(
+        child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
             child: Text(
-              'Could not load your collection: $error',
-              style: const TextStyle(color: Colors.redAccent),
+              'Could not load the cards: $error',
+              style: const TextStyle(color: AppColors.error),
             ),
           ),
-          data: (collection) => _buildCollection(catalog, collection),
+          data: (catalog) => collectionState.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Center(
+              child: Text(
+                'Could not load your collection: $error',
+                style: const TextStyle(color: AppColors.error),
+              ),
+            ),
+            data: (collection) => _buildCollection(catalog, collection),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildCollection(CardCatalog catalog, Collection collection) {
-    final owned = catalog.cards.where((card) => collection.copiesOf(card.id) > 0);
+    final owned = catalog.cards.where(
+      (card) => collection.copiesOf(card.id) > 0,
+    );
     final classes = {
       for (final card in owned)
         ...switch (card) {
@@ -121,7 +124,6 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           decoration: const InputDecoration(
             hintText: 'Search by name',
             prefixIcon: Icon(Icons.search),
-            isDense: true,
             border: OutlineInputBorder(),
           ),
         ),
@@ -140,7 +142,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       DropdownButton<CardClass?>(
         value: _class,
         hint: const Text('Class'),
-        dropdownColor: const Color(0xFF111A27),
+        dropdownColor: AppColors.panel,
         items: [
           const DropdownMenuItem(child: Text('Any Class')),
           for (final cardClass in classes)
@@ -151,7 +153,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       DropdownButton<Rarity?>(
         value: _rarity,
         hint: const Text('Rarity'),
-        dropdownColor: const Color(0xFF111A27),
+        dropdownColor: AppColors.panel,
         items: [
           const DropdownMenuItem(child: Text('Any Rarity')),
           for (final rarity in Rarity.values)
@@ -164,7 +166,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       ),
       Text(
         '${cards.length} of ${owned.length} cards',
-        style: const TextStyle(color: Colors.white54),
+        style: const TextStyle(color: AppColors.lavender),
       ),
     ];
 
@@ -199,7 +201,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               ? const Center(
                   child: Text(
                     'No cards match these filters.',
-                    style: TextStyle(color: Colors.white54),
+                    style: TextStyle(color: AppColors.lavender),
                   ),
                 )
               : GridView.builder(
@@ -254,15 +256,20 @@ class _CollectionCard extends StatelessWidget {
         Positioned(
           top: 4,
           right: 4,
-          child: CircleAvatar(
-            radius: 13,
-            backgroundColor: Colors.amberAccent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [AppColors.primaryStart, AppColors.primaryEnd],
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Text(
               '×$count',
               style: const TextStyle(
-                color: Colors.black,
+                color: AppColors.onPrimary,
                 fontWeight: FontWeight.bold,
-                fontSize: 11,
+                fontSize: 14,
               ),
             ),
           ),

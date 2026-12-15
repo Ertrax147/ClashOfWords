@@ -72,24 +72,27 @@ void main() {
       );
     });
 
-    test('a wrong security code is rejected with INVALID_CREDENTIALS', () async {
-      const repo = LocalAuthRepository(teacherPin: '1234');
-      final challenge = await repo.signInTeacher(
-        LocalAuthRepository.demoTeacherEmail,
-        LocalAuthRepository.demoTeacherPassword,
-      );
+    test(
+      'a wrong security code is rejected with INVALID_CREDENTIALS',
+      () async {
+        const repo = LocalAuthRepository(teacherPin: '1234');
+        final challenge = await repo.signInTeacher(
+          LocalAuthRepository.demoTeacherEmail,
+          LocalAuthRepository.demoTeacherPassword,
+        );
 
-      expect(
-        () => repo.verifyTeacherCode(challenge, '0000'),
-        throwsA(
-          isA<AuthException>().having(
-            (e) => e.code,
-            'code',
-            invalidCredentialsCode,
+        expect(
+          () => repo.verifyTeacherCode(challenge, '0000'),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.code,
+              'code',
+              invalidCredentialsCode,
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('the right credentials and code sign the teacher in', () async {
       const repo = LocalAuthRepository(teacherPin: '1234');

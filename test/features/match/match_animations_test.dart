@@ -83,10 +83,16 @@ void main() {
 
       expect(find.byType(MoveLayer), findsNothing);
       expect(viewOf(container).moves, isNull);
-      // Cuando las cartas llegan, la mesa y el registro lo cuentan.
+      // Cuando las cartas llegan, la mesa y el registro lo cuentan, pero en
+      // pantalla el resultado sigue saliendo una sola vez: el registro está
+      // cerrado.
       expect(find.text('No trophies'), findsOne);
       expect(find.byType(ClashResultBanner), findsOne);
-      expect(find.text('You win the Clash by Rarity.'), findsNWidgets(2));
+      expect(find.text('You win the Clash by Rarity.'), findsOne);
+      expect(
+        viewOf(container).visibleLog,
+        contains('You win the Clash by Rarity.'),
+      );
     });
 
     testWidgets('block the buttons until they arrive', (tester) async {

@@ -30,16 +30,25 @@ void main() {
     // menú muestra un indicador de progreso que gira indefinidamente.
     for (
       var i = 0;
-      i < 50 && find.text('Play').evaluate().isEmpty;
+      i < 50 && find.text('Play a Clash').evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(milliseconds: 16));
     }
 
     expect(find.text('ana'), findsOneWidget);
-    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Play a Clash'), findsOneWidget);
 
-    await tester.tap(find.text('Play'));
+    // La primera vez aparece "Starter Loot" con el mazo inicial (RF-11).
+    expect(find.text('Starter Loot'), findsOneWidget);
+    await tester.tap(find.text('Open Chest'));
+    await tester.pump();
+    expect(find.text('Understood'), findsOneWidget);
+    await tester.tap(find.text('Understood'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Starter Loot'), findsNothing);
+
+    await tester.tap(find.text('Play a Clash'));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     // Sin `pumpAndSettle`: la selección de modo tiene un indicador de

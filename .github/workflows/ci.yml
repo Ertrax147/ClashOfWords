@@ -1,6 +1,6 @@
 name: CI
 
-# Integración continua (RNF-08 / T-004 y T-005).
+# Integración continua (RNF-08 / T-004, T-005 y T-011).
 # Se ejecuta al integrar en `dev` (push) y en cada Pull Request hacia `dev`.
 # Dos jobs independientes: `analyze-and-test` (análisis y pruebas) y `build-apk`
 # (construcción del APK debug y publicación como artefacto). No publica ni despliega.
@@ -60,6 +60,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # `android/app/build.gradle.kts` compila con Java 17 (compileOptions y
+      # kotlinOptions.jvmTarget) y AGP exige JDK 17. Se fija el JDK de forma
+      # explícita en lugar de depender del que traiga (o cambie en) la imagen
+      # `ubuntu-latest`: en el run 49663306113 el paso de build falló en el
+      # runner aunque el mismo comando compila en local.
+      - name: Instalar JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Instalar Flutter 3.41.6
         uses: subosito/flutter-action@v2
         with:
@@ -68,11 +79,20 @@ jobs:
           cache: true
 
       - name: Versiones de la toolchain
-        run: flutter --version
+        run: |
+          java -version
+          flutter --version
 
       # El proyecto es un workspace de Dart: esto resuelve la app y el motor.
       - name: Instalar dependencias del workspace
         run: flutter pub get
+
+      # Diagnóstico del entorno del runner (JDK, Android SDK, licencias).
+      # No es un gate: queda en el log para diagnosticar fallos de entorno,
+      # pero no tumba el job por sí mismo (`continue-on-error` solo aquí).
+      - name: Diagnóstico del entorno (flutter doctor)
+        run: flutter doctor -v
+        continue-on-error: true
 
       # Gate `build` del DoD: si el APK no compila, el job falla (rojo).
       - name: Construir APK debug

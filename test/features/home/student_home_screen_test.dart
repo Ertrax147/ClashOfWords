@@ -219,4 +219,45 @@ void main() {
       expect(find.text(number), findsOneWidget);
     }
   });
+
+  testWidgets('every menu button is at least 48 dp tall and wide (RNF-10)', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+
+    final buttons = <Finder>[
+      for (final label in [
+        'Deck Builder',
+        'Play a Clash',
+        'Collection',
+        'History',
+        'Card catalog',
+        'Demo mode',
+      ])
+        find.byKey(ValueKey('menu-$label')),
+      find.byTooltip('Shop'),
+      find.byTooltip('Redeem code'),
+      find.widgetWithText(FilledButton, 'Game Rules'),
+      find.widgetWithText(TextButton, 'Sign out'),
+    ];
+    for (final button in buttons) {
+      expect(button, findsOneWidget);
+      final size = tester.getSize(button);
+      expect(size.height, greaterThanOrEqualTo(48), reason: '$button');
+      expect(size.width, greaterThanOrEqualTo(48), reason: '$button');
+    }
+  });
+
+  testWidgets('menu text is at least 14 pt (RNF-10)', (tester) async {
+    await pumpMenu(tester);
+
+    for (final text in tester.widgetList<Text>(find.byType(Text))) {
+      final size =
+          text.style?.fontSize ??
+          DefaultTextStyle.of(
+            tester.element(find.byWidget(text)),
+          ).style.fontSize;
+      if (size != null) expect(size, greaterThanOrEqualTo(14));
+    }
+  });
 }

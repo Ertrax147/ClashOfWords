@@ -35,7 +35,7 @@ CardCatalog parseCatalog(String source, {required String imageFolder}) {
 /// Es la capa de datos de clean architecture: sabe leer el formato del
 /// archivo. El motor solo recibe la [GameCard] ya construida.
 class CardModel {
-  const CardModel._(this.card);
+  const CardModel._(this.card, {this.active = true});
 
   /// Lee una carta desde su objeto JSON.
   ///
@@ -44,7 +44,10 @@ class CardModel {
   factory CardModel.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
     try {
-      return CardModel._(_cardFrom(json));
+      return CardModel._(
+        _cardFrom(json),
+        active: json['active'] as bool? ?? true,
+      );
     } on FormatException catch (error) {
       throw FormatException('Card "$id": ${error.message}');
     } on ArgumentError catch (error) {
@@ -57,9 +60,16 @@ class CardModel {
   /// Carta del motor.
   final GameCard card;
 
+  /// Si la carta está activa. Si `cards.json` no lo dice, lo está.
+  final bool active;
+
   /// Entrada del catálogo con la imagen que corresponde en [imageFolder].
   CatalogEntry toEntry(String imageFolder) =>
-      CatalogEntry(card: card, imageAsset: '$imageFolder/${card.id}.jpg');
+      CatalogEntry(
+        card: card,
+        imageAsset: '$imageFolder/${card.id}.jpg',
+        active: active,
+      );
 
   static GameCard _cardFrom(Map<String, dynamic> json) {
     final id = json['id'] as String;

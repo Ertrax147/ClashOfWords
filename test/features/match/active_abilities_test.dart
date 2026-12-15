@@ -1,6 +1,7 @@
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/match/presentation/match_controller.dart';
+import 'package:clash_of_words/features/match/presentation/match_zones.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
@@ -18,6 +19,10 @@ void main() {
 
   Creature creature(Rarity rarity, [int skip = 0]) =>
       creatureOf(catalog, rarity, skip);
+
+  /// Carta del catálogo con el [name] dado.
+  T cardNamed<T extends GameCard>(String name) =>
+      catalog.cardsOf<T>().firstWhere((card) => card.name == name);
 
   /// Partida sin barajar en la que el estudiante tiene [humanKind] y el
   /// sistema [systemKind]. Las Creatures salen en el orden dado.
@@ -302,7 +307,7 @@ void main() {
       expect(view.awaitingCommitment, isTrue);
     });
 
-    test('a loss of the system with Commitment is applied without asking', () {
+    test('a loss of the system with Commitment uses it without asking', () {
       final game = start(
         human: [creature(Rarity.rare)],
         system: [creature(Rarity.common)],
@@ -316,9 +321,268 @@ void main() {
       final view = viewOf(game.container);
       expect(view.awaitingCommitment, isFalse);
       expect(view.match.phase, MatchPhase.reveal);
+      expect(view.match.hasUsedActive(systemPlayer), isTrue);
+      expect(
+        view.lastResult,
+        const ClashWin(ClashSide.second, WinReason.commitment),
+      );
+      expect(
+        view.log,
+        contains('Opponent used Commitment: they win the Clash.'),
+      );
+      expect(view.match.area(systemPlayer).trophyStack, hasLength(1));
+    });
+
+    test('the Normal rival declines Commitment when the Clash costs it '
+        'little', () {
+      final container = startGame(
+        catalog,
+        human: [creature(Rarity.rare)],
+        // Con 3 cartas en el Deck no es un Deck corto, y el Clash solo le
+        // cuesta una carta: Normal prefiere guardar Commitment.
+        system: [
+          creature(Rarity.common),
+          creature(Rarity.common, 1),
+          creature(Rarity.common, 2),
+          creature(Rarity.common, 3),
+        ],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.commitment,
+        difficulty: OpponentDifficulty.normal,
+      );
+      controllerOf(container)
+        ..reveal()
+        ..clash();
+
+      final view = viewOf(container);
+      expect(view.awaitingCommitment, isFalse);
+      expect(view.match.hasUsedActive(systemPlayer), isFalse);
       expect(
         view.lastResult,
         const ClashWin(ClashSide.first, WinReason.rarity),
+      );
+    });
+  });
+
+  group("the rival's active ability", () {
+    test('the log shows the ability the rival used, with the card it moved', () {
+      final game = start(
+        human: [creature(Rarity.uncommon), creature(Rarity.uncommon, 1)],
+        system: [creature(Rarity.common), creature(Rarity.common, 1)],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.kindness,
+      );
+      game.controller.reveal();
+
+      final view = viewOf(game.container);
+      final stolen = view.match.area(systemPlayer).trophyStack.single;
+      expect(view.match.area(humanPlayer).deck, isEmpty);
+      expect(
+        view.log,
+        contains(
+          'Opponent used Kindness: they took ${stolen.card.name} from your '
+          'Deck.',
+        ),
+      );
+      expect(
+        view.events.any((event) => event.cardId == stolen.id),
+        isTrue,
+      );
+    });
+
+    test('the difficulty picks the rival that plays the turn', () {
+      // El mismo caso que usa Kindness en Fácil: Normal no la usa porque al
+      // Deck del estudiante le queda una sola carta y no va ganando.
+      final container = startGame(
+        catalog,
+        human: [creature(Rarity.uncommon), creature(Rarity.uncommon, 1)],
+        system: [creature(Rarity.common), creature(Rarity.common, 1)],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.kindness,
+        difficulty: OpponentDifficulty.normal,
+      );
+      controllerOf(container).reveal();
+
+      final view = viewOf(container);
+      expect(view.match.hasUsedActive(systemPlayer), isFalse);
+      expect(
+        view.log.any((line) => line.startsWith('Opponent used Kindness')),
+        isFalse,
+      );
+    });
+
+    test('Kindness names the card it actually stole after an Effect discarded '
+        "the student's Creature", () {
+      // Normal juega sus Effects antes de Kindness. Garbage Mountain saca de
+      // la mesa a la Creature Usual del estudiante y revela otra carta, así
+      // que la superior del Deck ya no es la que estaba al empezar el turno:
+      // Kindness se lleva la siguiente.
+      final garbageMountain = cardNamed<Effect>('Garbage Mountain');
+      final doomed = catalog.cardsOf<Creature>().firstWhere(
+        (card) =>
+            card.cardClass.name == 'Usual' &&
+            card.duration == ClashDuration.one,
+      );
+      final replacement = creature(Rarity.uncommon);
+      final stolen = creature(Rarity.common, 1);
+      final extra = creature(Rarity.common, 2);
+      final container = startGame(
+        catalog,
+        human: [doomed, replacement, stolen, extra],
+        system: [garbageMountain, creature(Rarity.common)],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.kindness,
+        difficulty: OpponentDifficulty.normal,
+      );
+      controllerOf(container).reveal();
+
+      final view = viewOf(container);
+      final replacementInPlay = view.match
+          .area(humanPlayer)
+          .creatureInPlay!
+          .creature;
+      expect(replacementInPlay.card, same(replacement));
+
+      final stolenCard = view.match.area(systemPlayer).trophyStack.single;
+      expect(stolenCard.card, same(stolen));
+      expect(
+        view.log,
+        contains(
+          'Opponent used Kindness: they took ${stolen.name} from your Deck.',
+        ),
+      );
+      final event = view.events.firstWhere(
+        (event) => event.caption.startsWith('Opponent used Kindness'),
+      );
+      expect(event.card, same(stolen));
+      expect(event.cardId, stolenCard.id);
+      // El aviso no puede quedarse con la carta precapturada del Deck.
+      expect(event.cardId, isNot(replacementInPlay.id));
+      expect(event.from, const Zone(humanPlayer, ZoneKind.deck));
+      expect(event.destination, const Zone(systemPlayer, ZoneKind.trophy));
+    });
+
+    test('Generosity shows the card the rival took from the student hand', () {
+      // Mutant Zoo le baja el Power a la Creature del estudiante y no puede
+      // equiparse, así que Normal lo roba y lo juega en el mismo turno.
+      final mutantZoo = cardNamed<Effect>('Mutant Zoo');
+      final container = startGame(
+        catalog,
+        human: [mutantZoo, creature(Rarity.common)],
+        system: [creature(Rarity.uncommon)],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.generosity,
+        difficulty: OpponentDifficulty.normal,
+      );
+      controllerOf(container).reveal();
+
+      final view = viewOf(container);
+      expect(view.match.area(humanPlayer).hand, isEmpty);
+      expect(
+        view.log,
+        contains(
+          'Opponent used Generosity: they took Mutant Zoo from your hand.',
+        ),
+      );
+      final event = view.events.firstWhere(
+        (event) => event.caption.startsWith('Opponent used Generosity'),
+      );
+      expect(event.card, same(mutantZoo));
+      expect(event.from, const Zone(humanPlayer, ZoneKind.hand));
+      expect(event.destination, const Zone(systemPlayer, ZoneKind.hand));
+    });
+
+    test('Creativity shows the Creature the rival played from its Deck', () {
+      final strongest = creature(Rarity.rare);
+      final container = startGame(
+        catalog,
+        human: [creature(Rarity.uncommon)],
+        system: [creature(Rarity.common), strongest],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.creativity,
+        difficulty: OpponentDifficulty.normal,
+      );
+      controllerOf(container).reveal();
+
+      final view = viewOf(container);
+      expect(
+        view.match.area(systemPlayer).creatureInPlay!.creature.card,
+        same(strongest),
+      );
+      expect(
+        view.log,
+        contains(
+          'Opponent used Creativity: ${strongest.name} replaces their '
+          'Creature.',
+        ),
+      );
+      final event = view.events.firstWhere(
+        (event) => event.caption.startsWith('Opponent used Creativity'),
+      );
+      expect(event.card, same(strongest));
+      expect(event.from, const Zone(systemPlayer, ZoneKind.deck));
+      expect(event.destination, const Zone(systemPlayer, ZoneKind.creature));
+    });
+
+    test('Creativity also shows the Creature it reveals when an Effect '
+        'discards the one it played', () {
+      // El estudiante jugó Garbage Mountain (Usual, dura 2 Clashes) en el
+      // primer Clash. En el segundo, Normal usa Creativity con una Creature
+      // Usual: el Effect la descarta y la partida revela otra.
+      final garbageMountain = cardNamed<Effect>('Garbage Mountain');
+      final firstHuman = cardNamed<Creature>('Thinking Screwdriver');
+      final secondHuman = creature(Rarity.uncommon);
+      final firstSystem = cardNamed<Creature>('Surgeon Skeleton');
+      final systemInPlay = cardNamed<Creature>('Electrician Power Plug');
+      final chosen = cardNamed<Creature>('Dinosaur Rubbers');
+      final revealed = cardNamed<Creature>('Laughing Goldfish');
+      final container = startGame(
+        catalog,
+        human: [garbageMountain, firstHuman, secondHuman],
+        system: [firstSystem, systemInPlay, chosen, revealed],
+        humanKind: InitialEffectKind.respect,
+        systemKind: InitialEffectKind.creativity,
+        difficulty: OpponentDifficulty.normal,
+      );
+      final controller = controllerOf(container);
+      controller.reveal();
+      final effect = viewOf(container).match.area(humanPlayer).hand.single;
+      expect(controller.playCard(effect), isNull);
+      controller.clash();
+      controller.reveal();
+
+      final view = viewOf(container);
+      expect(
+        view.match.area(systemPlayer).creatureInPlay!.creature.card,
+        same(revealed),
+      );
+      expect(
+        view.match
+            .area(systemPlayer)
+            .discardStack
+            .map((card) => card.card),
+        containsAll([systemInPlay, chosen]),
+      );
+      expect(
+        view.log,
+        contains(
+          'Opponent used Creativity: ${chosen.name} replaces their Creature.',
+        ),
+      );
+      expect(
+        view.log,
+        contains('Opponent revealed ${revealed.name} → to the Clash.'),
+      );
+      final creativity = view.events.firstWhere(
+        (event) => event.caption.startsWith('Opponent used Creativity'),
+      );
+      expect(creativity.card, same(chosen));
+      expect(
+        view.events.any(
+          (event) =>
+              event.card == revealed && event.caption.contains('revealed'),
+        ),
+        isTrue,
       );
     });
   });

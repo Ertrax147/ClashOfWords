@@ -31,6 +31,7 @@ ProviderContainer startGame(
   required List<GameCard> system,
   required InitialEffectKind humanKind,
   InitialEffectKind systemKind = InitialEffectKind.respect,
+  OpponentDifficulty difficulty = OpponentDifficulty.easy,
 }) {
   final container = ProviderContainer(
     overrides: [matchRandomProvider.overrideWithValue(Random(1))],
@@ -48,6 +49,7 @@ ProviderContainer startGame(
           cards: system,
           initialEffect: effectOf(catalog, systemKind),
         ),
+        difficulty: difficulty,
         shuffle: false,
       );
   return container;

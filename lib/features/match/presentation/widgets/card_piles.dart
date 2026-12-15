@@ -9,11 +9,15 @@ const cardBackImage = 'assets/cards/card-back.jpg';
 
 /// Número de cartas sobre una pila, en una esquina.
 class CountBadge extends StatelessWidget {
-  /// Crea el número [count].
-  const CountBadge(this.count, {super.key});
+  /// Crea el número [count], con el borde del [color] de su dueño si se
+  /// indica.
+  const CountBadge(this.count, {super.key, this.color});
 
   /// Cantidad a mostrar.
   final int count;
+
+  /// Color del dueño de la pila.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +26,7 @@ class CountBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.black87,
         borderRadius: BorderRadius.circular(10),
+        border: color == null ? null : Border.all(color: color!, width: 2),
       ),
       child: Text(
         '$count',
@@ -37,7 +42,12 @@ class CountBadge extends StatelessWidget {
 /// Deck: el reverso de la carta con la cantidad que queda.
 class DeckPile extends StatelessWidget {
   /// Crea el Deck con [count] cartas y la altura [height].
-  const DeckPile({super.key, required this.count, required this.height});
+  const DeckPile({
+    super.key,
+    required this.count,
+    required this.height,
+    this.color,
+  });
 
   /// Cartas que quedan en el Deck.
   final int count;
@@ -45,9 +55,18 @@ class DeckPile extends StatelessWidget {
   /// Altura de la carta.
   final double height;
 
+  /// Color del dueño, para el contador.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
-    if (count == 0) return EmptyCardSlot(height: height, label: 'Deck');
+    if (count == 0) {
+      return EmptyCardSlot(
+        height: height,
+        label: 'Deck',
+        icon: Icons.style_outlined,
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -63,7 +82,7 @@ class DeckPile extends StatelessWidget {
             child: Image.asset(cardBackImage, fit: BoxFit.cover),
           ),
         ),
-        Positioned(right: -6, top: -6, child: CountBadge(count)),
+        Positioned(right: -6, top: -6, child: CountBadge(count, color: color)),
       ],
     );
   }
@@ -78,6 +97,7 @@ class DiscardPile extends StatelessWidget {
     required this.cards,
     required this.catalog,
     required this.height,
+    this.color,
   });
 
   /// Cartas del Discard Stack; la última es la de arriba.
@@ -89,14 +109,27 @@ class DiscardPile extends StatelessWidget {
   /// Altura de la carta.
   final double height;
 
+  /// Color del dueño, para el contador.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
-    if (cards.isEmpty) return EmptyCardSlot(height: height, label: 'Discard');
+    if (cards.isEmpty) {
+      return EmptyCardSlot(
+        height: height,
+        label: 'Discard',
+        icon: Icons.delete_outline,
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
         CardView(card: cards.last.card, catalog: catalog, height: height),
-        Positioned(right: -6, top: -6, child: CountBadge(cards.length)),
+        Positioned(
+          right: -6,
+          top: -6,
+          child: CountBadge(cards.length, color: color),
+        ),
       ],
     );
   }
@@ -114,6 +147,7 @@ class TrophyFan extends StatelessWidget {
     required this.catalog,
     required this.cardHeight,
     this.titleOnTop = false,
+    this.color,
   });
 
   /// Título, por ejemplo "Trophy Stack".
@@ -131,6 +165,9 @@ class TrophyFan extends StatelessWidget {
   /// Si el título va arriba del recuadro (para el rival) o abajo.
   final bool titleOnTop;
 
+  /// Color del dueño del Trophy Stack, para el borde y el contador.
+  final Color? color;
+
   static const _maxShown = 5;
 
   @override
@@ -144,6 +181,7 @@ class TrophyFan extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF242338),
         borderRadius: BorderRadius.circular(16),
+        border: color == null ? null : Border.all(color: color!, width: 3),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -164,18 +202,22 @@ class TrophyFan extends StatelessWidget {
               ),
             ),
           if (cards.isNotEmpty)
-            Positioned(right: 6, top: 6, child: CountBadge(cards.length)),
+            Positioned(
+              right: 6,
+              top: 6,
+              child: CountBadge(cards.length, color: color),
+            ),
         ],
       ),
     );
     final label = Text(
       title,
       textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: Colors.white,
+      style: TextStyle(
+        color: color ?? Colors.white,
         fontWeight: FontWeight.bold,
         fontSize: 18,
-        shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+        shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
       ),
     );
     return Column(

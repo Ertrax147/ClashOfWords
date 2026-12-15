@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../catalog/domain/card_catalog.dart';
-import '../match_controller.dart';
 import '../match_zones.dart';
 import 'card_view.dart';
 import 'zone_keys.dart';
@@ -14,8 +13,8 @@ import 'zone_keys.dart';
 /// estaba hasta la zona a la que llegó.
 ///
 /// Si el lote es la resolución de un Clash, antes de viajar las cartas se
-/// quedan un momento donde estaban, con el ganador resaltado y el resultado
-/// escrito, para que se vea qué pasó. Mientras dura, cubre la pantalla y
+/// quedan un momento donde estaban, con el ganador resaltado, para que se
+/// vea qué pasó; el resultado lo escribe la mesa, al centro. Mientras dura, cubre la pantalla y
 /// no deja tocar nada. Con las animaciones desactivadas en el sistema, no
 /// anima y termina enseguida.
 class MoveLayer extends StatefulWidget {
@@ -163,13 +162,11 @@ class _MoveLayerState extends State<MoveLayer>
         builder: (context, _) {
           if (_flights.isEmpty) return const SizedBox.expand();
           final elapsed = _controller.value * _total.inMilliseconds;
-          final result = widget.batch.clashResult;
           return Stack(
             clipBehavior: Clip.none,
             children: [
               const SizedBox.expand(),
               for (final flight in _flights) _ghost(flight, elapsed),
-              if (result != null) _banner(result, elapsed),
             ],
           );
         },
@@ -217,40 +214,6 @@ class _MoveLayerState extends State<MoveLayer>
           catalog: widget.catalog,
           height: height,
           highlighted: waiting && isWinner,
-        ),
-      ),
-    );
-  }
-
-  Widget _banner(ClashResult result, double elapsed) {
-    final visible =
-        elapsed < _hold.inMilliseconds + MoveLayer.travel.inMilliseconds * 0.3;
-    return Positioned(
-      left: 0,
-      right: 0,
-      top: 16,
-      child: IgnorePointer(
-        child: AnimatedOpacity(
-          opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 250),
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.amberAccent, width: 2),
-              ),
-              child: Text(
-                describe(result),
-                style: const TextStyle(
-                  color: Colors.amberAccent,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

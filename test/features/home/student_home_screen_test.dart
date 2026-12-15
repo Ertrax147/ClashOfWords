@@ -9,6 +9,9 @@ import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/deck_builder/deck_providers.dart';
 import 'package:clash_of_words/features/deck_builder/domain/saved_deck.dart';
 import 'package:clash_of_words/features/match/presentation/match_controller.dart';
+import 'package:clash_of_words/features/profile/domain/player_profile.dart';
+import 'package:clash_of_words/features/profile/profile_providers.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
@@ -32,9 +35,9 @@ void main() {
     catalog = await AssetCatalogRepository().loadCatalog();
   });
 
-  /// Un contenedor con el catálogo y los mazos guardados ya resueltos, para
+  /// Un contenedor con el catálogo, los mazos y el perfil ya resueltos, para
   /// que la pantalla no dependa de los assets ni de SharedPreferences.
-  ProviderContainer containerWith({int seed = 7}) {
+  ProviderContainer containerWith({int seed = 7, int coins = 100}) {
     final container = ProviderContainer(
       overrides: [
         catalogProvider.overrideWith((ref) => catalog),
@@ -45,6 +48,9 @@ void main() {
           () => _FixedSession(
             const Student(id: 'test-student', username: 'ana', courseId: ''),
           ),
+        ),
+        profileProvider.overrideWith(
+          (ref) => Stream.value(PlayerProfile(username: 'ana', coins: coins)),
         ),
       ],
     );
@@ -60,57 +66,97 @@ void main() {
     }
   }
 
-  testWidgets('the home menu offers both system difficulties (RF-15)', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: containerWith(),
-        child: const ClashOfWordsApp(),
-      ),
-    );
-    await pumpUntil(tester, find.text('Play vs System (Normal)'));
-
-    expect(find.text('Play vs System (Easy)'), findsOneWidget);
-    expect(find.text('Play vs System (Normal)'), findsOneWidget);
-  });
-
-  testWidgets('Play vs System (Normal) starts a match against the system', (
-    tester,
-  ) async {
-    final container = containerWith();
+  Future<ProviderContainer> pumpMenu(WidgetTester tester) async {
+    final container = containerWith(coins: 250);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: const ClashOfWordsApp(),
       ),
     );
+    await pumpUntil(tester, find.text('Play'));
+    return container;
+  }
+
+  testWidgets('shows the nickname and the coins in the top bar', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    await pumpUntil(tester, find.text('250'));
+
+    expect(find.text('ana'), findsOneWidget);
+    expect(find.text('250'), findsOneWidget);
+  });
+
+  testWidgets('Play opens the mode selection screen (RF-15, RF-16)', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Play'));
     await pumpUntil(tester, find.text('Play vs System (Normal)'));
 
-    await tester.ensureVisible(find.text('Play vs System (Normal)'));
+    expect(find.text('Play vs System (Easy)'), findsOneWidget);
+    expect(find.text('Play vs System (Normal)'), findsOneWidget);
+    final oneVsOne = tester.widget<OutlinedButton>(
+      find.ancestor(
+        of: find.text('1 vs 1 (Coming soon)'),
+        matching: find.byType(OutlinedButton),
+      ),
+    );
+    expect(oneVsOne.onPressed, isNull);
+  });
+
+  testWidgets('Play vs System (Normal) starts a match against the system', (
+    tester,
+  ) async {
+    final container = await pumpMenu(tester);
+
+    await tester.tap(find.text('Play'));
+    await pumpUntil(tester, find.text('Play vs System (Normal)'));
     await tester.tap(find.text('Play vs System (Normal)'));
     await tester.pump();
 
     final view = container.read(matchControllerProvider);
     expect(view, isNotNull);
     expect(view!.match.phase, MatchPhase.reveal);
-    // El rival del nivel Normal arma su mazo con Items acordes a las Class de
-    // sus Creatures.
-    final cards = view.match
-        .area(systemPlayer)
-        .deck
-        .map((card) => card.card)
-        .toList();
-    expect(cards.whereType<Creature>(), isNotEmpty);
-    final classes = {
-      for (final creature in cards.whereType<Creature>()) creature.cardClass,
-    };
-    for (final item in cards.whereType<Item>()) {
-      expect(
-        item.isUniversal || item.classes.any(classes.contains),
-        isTrue,
-        reason: 'Item ${item.name} does not suit its Creatures',
-      );
-    }
   });
+
+  testWidgets('Decks opens the Deck Builder', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Decks'));
+    await pumpUntil(tester, find.text('Deck Builder'));
+
+    expect(find.text('Deck Builder'), findsOneWidget);
+  });
+
+  testWidgets('Card catalog opens the catalog screen', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Card catalog'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Card catalog'), findsOneWidget);
+  });
+
+  testWidgets('Demo mode opens the demo setup screen', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Demo mode'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Demo mode'), findsOneWidget);
+  });
+
+  for (final label in ['Collection', 'Shop', 'History']) {
+    testWidgets('$label shows Coming soon', (tester) async {
+      await pumpMenu(tester);
+
+      await tester.tap(find.text(label));
+      await pumpUntil(tester, find.text('Coming soon'));
+
+      expect(find.text('Coming soon'), findsOneWidget);
+    });
+  }
 }

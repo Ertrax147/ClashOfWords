@@ -100,7 +100,8 @@ class EmptyCardSlot extends StatelessWidget {
   /// Ícono tenue sobre el texto.
   final IconData? icon;
 
-  /// Color del borde, del ícono y del texto.
+  /// Color del borde y del ícono. El texto va siempre claro, para que se
+  /// lea sobre la madera (RNF-10).
   final Color color;
 
   @override
@@ -125,7 +126,11 @@ class EmptyCardSlot extends StatelessWidget {
                   Text(
                     label!,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: color, fontSize: 14),
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                      shadows: [Shadow(blurRadius: 3, color: Colors.black)],
+                    ),
                   ),
               ],
             ),

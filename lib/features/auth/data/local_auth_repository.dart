@@ -89,7 +89,10 @@ class LocalAuthRepository implements AuthRepository {
     if (teacherPin.isEmpty || code != teacherPin) {
       throw const AuthException(invalidCredentialsCode);
     }
-    final teacher = Teacher(id: challenge.id, displayName: challenge.displayName);
+    final teacher = Teacher(
+      id: challenge.id,
+      displayName: challenge.displayName,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _sessionKey,
@@ -127,7 +130,11 @@ class LocalAuthRepository implements AuthRepository {
     Map<String, Student> students,
   ) => prefs.setString(
     _studentsKey,
-    jsonEncode(students.map((username, student) => MapEntry(username, _studentToJson(student)))),
+    jsonEncode(
+      students.map(
+        (username, student) => MapEntry(username, _studentToJson(student)),
+      ),
+    ),
   );
 
   Map<String, dynamic> _studentToJson(Student student) => {

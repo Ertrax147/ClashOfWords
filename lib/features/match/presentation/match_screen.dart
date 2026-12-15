@@ -292,7 +292,11 @@ class _Board extends StatelessWidget {
             child: effects.isEmpty
                 ? Align(
                     alignment: Alignment.centerLeft,
-                    child: EmptyCardSlot(height: cardHeight, label: 'Effects'),
+                    child: EmptyCardSlot(
+                      height: cardHeight,
+                      label: 'Effects',
+                      icon: Icons.auto_awesome_outlined,
+                    ),
                   )
                 : ListView(
                     scrollDirection: Axis.horizontal,
@@ -409,7 +413,11 @@ class _CreatureSlot extends StatelessWidget {
             child: inPlay == null && tied.isNotEmpty
                 ? _TiedPile(cards: tied, catalog: view.catalog, height: height)
                 : inPlay == null
-                ? EmptyCardSlot(height: height, label: 'Creature')
+                ? EmptyCardSlot(
+                    height: height,
+                    label: 'Creature',
+                    icon: Icons.pets_outlined,
+                  )
                 : SizedBox(
                     height: height,
                     width: height * cardAspectRatio + peek * items.length,

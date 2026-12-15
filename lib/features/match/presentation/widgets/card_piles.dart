@@ -47,7 +47,13 @@ class DeckPile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (count == 0) return EmptyCardSlot(height: height, label: 'Deck');
+    if (count == 0) {
+      return EmptyCardSlot(
+        height: height,
+        label: 'Deck',
+        icon: Icons.style_outlined,
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -91,7 +97,13 @@ class DiscardPile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (cards.isEmpty) return EmptyCardSlot(height: height, label: 'Discard');
+    if (cards.isEmpty) {
+      return EmptyCardSlot(
+        height: height,
+        label: 'Discard',
+        icon: Icons.delete_outline,
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [

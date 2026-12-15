@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/connectivity/connectivity_service.dart';
 import '../auth/auth_providers.dart';
 import '../auth/domain/app_user.dart';
 import '../catalog/catalog_providers.dart';
@@ -44,6 +45,7 @@ final shopRepositoryProvider = FutureProvider<ShopRepository>((ref) async {
       activeCards: catalog.activeCards,
       random: ref.watch(packRandomProvider),
     ),
+    connectivity: ref.watch(connectivityServiceProvider),
     codes: ref.watch(redeemCodeSourceProvider),
   );
 });

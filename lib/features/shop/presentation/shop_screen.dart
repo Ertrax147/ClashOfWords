@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/connectivity/connectivity_service.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
 import '../domain/shop_repository.dart';
@@ -10,13 +11,16 @@ import '../shop_providers.dart';
 import 'pack_opening_screen.dart';
 
 /// Explica en inglés, para la pantalla, qué salió mal en la tienda.
-String explainShopError(Object error) {
+///
+/// [action] completa el aviso de falta de conexión, por ejemplo "Buying
+/// packs".
+String explainShopError(Object error, {String action = 'This'}) {
   final code = error is ShopException ? error.code : null;
   return switch (code) {
     insufficientCoinsCode => 'Not enough coins to buy a pack.',
     codeAlreadyRedeemedCode => 'You already redeemed this code.',
     codeLimitReachedCode => 'This code is not valid or has run out.',
-    serviceUnavailableCode => 'This requires an internet connection.',
+    serviceUnavailableCode => '$action requires an internet connection.',
     _ => 'Something went wrong. Please try again.',
   };
 }
@@ -78,7 +82,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       _show('Pack bought: ${result.cardIds.length} cards added.');
       await _openPack(result.cardIds);
     } on Object catch (error) {
-      _show(explainShopError(error), error: true);
+      _show(explainShopError(error, action: 'Buying packs'), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -100,7 +104,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       _show('Code redeemed: ${parts.join(', ')}.');
       await _openPack(result.cardIds);
     } on Object catch (error) {
-      _show(explainShopError(error), error: true);
+      _show(explainShopError(error, action: 'Redeeming codes'), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -185,6 +189,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   ),
                 ),
               ),
+              if (showConnectivitySwitch) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  title: const Text('Simulate no connection (debug)'),
+                  value: ref.watch(simulatedOfflineProvider),
+                  onChanged: ref.read(simulatedOfflineProvider.notifier).set,
+                ),
+              ],
               if (_message != null) ...[
                 const SizedBox(height: 16),
                 Text(

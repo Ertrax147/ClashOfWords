@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/connectivity/connectivity_service.dart';
 import '../../collection/domain/collection.dart';
 import '../../collection/domain/collection_repository.dart';
 import '../../profile/domain/profile_repository.dart';
@@ -28,6 +29,7 @@ class LocalShopRepository implements ShopRepository {
     required this.profiles,
     required this.collection,
     required this.generator,
+    required this.connectivity,
     this.codes = const EmptyRedeemCodeSource(),
     this.packPrice = defaultPackPrice,
   });
@@ -43,6 +45,9 @@ class LocalShopRepository implements ShopRepository {
 
   /// Arma los sobres.
   final LocalPackGenerator generator;
+
+  /// Dice si hay conexión: comprar y canjear la necesitan (RF-08).
+  final ConnectivityService connectivity;
 
   /// Códigos de canje conocidos.
   final RedeemCodeSource codes;
@@ -64,6 +69,7 @@ class LocalShopRepository implements ShopRepository {
   @override
   Future<PackResult> buyPack({required String idempotencyKey}) =>
       _serialized(() async {
+        await _requireConnection();
         final prefs = await SharedPreferences.getInstance();
         final purchases = _readMap(prefs.getString(_purchasesKey));
 
@@ -90,6 +96,7 @@ class LocalShopRepository implements ShopRepository {
 
   @override
   Future<RedeemResult> redeemCode(String code) => _serialized(() async {
+    await _requireConnection();
     final normalized = code.trim().toUpperCase();
     final redeemCode = normalized.isEmpty ? null : await codes.find(normalized);
     if (redeemCode == null) {
@@ -125,6 +132,12 @@ class LocalShopRepository implements ShopRepository {
       coinsLeft: updated.coins,
     );
   });
+
+  Future<void> _requireConnection() async {
+    if (!await connectivity.isOnline()) {
+      throw const ShopException(serviceUnavailableCode);
+    }
+  }
 
   Map<String, dynamic> _readMap(String? raw) {
     if (raw == null) return {};

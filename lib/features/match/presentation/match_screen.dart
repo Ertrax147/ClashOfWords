@@ -9,6 +9,7 @@ import 'match_zones.dart';
 import 'widgets/ability_dialogs.dart';
 import 'widgets/card_piles.dart';
 import 'widgets/card_view.dart';
+import 'widgets/clash_result_banner.dart';
 import 'widgets/commitment_overlay.dart';
 import 'widgets/event_overlay.dart';
 import 'widgets/match_log_panel.dart';
@@ -117,7 +118,7 @@ class MatchScreen extends ConsumerWidget {
     );
   }
 
-  static const _middleStrip = 40.0;
+  static const _middleStrip = 56.0;
   static const _gap = 8.0;
   static const _sidePanelWidth = 340.0;
 
@@ -221,7 +222,11 @@ class _Board extends StatelessWidget {
         _innerRow(systemPlayer),
         SizedBox(
           height: middleStrip,
-          child: Center(child: _middleText()),
+          width: _boardWidth,
+          // Un texto largo se achica en vez de ensanchar la mesa.
+          child: Center(
+            child: FittedBox(fit: BoxFit.scaleDown, child: _middleText()),
+          ),
         ),
         _innerRow(humanPlayer),
         SizedBox(height: gap),
@@ -339,6 +344,9 @@ class _Board extends StatelessWidget {
 
   double get _creatureSlotWidth => _cardWidth + 170;
 
+  /// Ancho de una fila de la mesa: 2 celdas, la Creature y su separación.
+  double get _boardWidth => 2 * (_cardWidth + 16) + _creatureSlotWidth;
+
   Widget _cell(Widget child) => Padding(
     padding: const EdgeInsets.only(right: 16),
     child: SizedBox(
@@ -352,25 +360,34 @@ class _Board extends StatelessWidget {
     final tied = Player.values
         .map((player) => match.area(player).tiedCards.length)
         .reduce((a, b) => a + b);
-    // El resultado del Clash anterior se ve hasta que se revela el siguiente:
-    // una vez que empieza un Clash nuevo ya no corresponde.
-    final showResult = match.phase == MatchPhase.reveal;
-    // Mientras las cartas viajan, el resultado lo muestra la animación. Al
-    // terminar la partida se explica por qué terminó.
+    final result = view.lastResult;
+    // El resultado del Clash se ve aquí una sola vez: desde que las cartas
+    // empiezan a viajar a sus pilas hasta que se revela el Clash siguiente.
+    // Si quedó un Tie pendiente, al llegar las cartas se explica eso.
+    final showResult = view.animating
+        ? match.phase == MatchPhase.reveal || match.phase == MatchPhase.finished
+        : match.phase == MatchPhase.reveal && !match.hasPendingTie;
+    if (result != null && showResult) {
+      return ClashResultBanner(
+        // Una llave por Clash, para que la animación se repita aunque el
+        // resultado sea igual al anterior.
+        key: ValueKey(view.log.where(isClashHeader).length),
+        result: result,
+      );
+    }
+    // Al terminar la partida se explica por qué terminó.
     final text = view.animating
         ? ''
         : match.phase == MatchPhase.finished
         ? endReasonText(match)
         : match.hasPendingTie
         ? 'Tie pending: $tied cards wait for the next Clash'
-        : view.lastResult == null || !showResult
-        ? ''
-        : describe(view.lastResult!);
+        : '';
     return Text(
       text,
       style: const TextStyle(
         color: Colors.amberAccent,
-        fontSize: 18,
+        fontSize: 20,
         fontWeight: FontWeight.bold,
         shadows: _shadow,
       ),

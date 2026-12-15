@@ -1,6 +1,7 @@
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/match/presentation/match_screen.dart';
+import 'package:clash_of_words/features/match/presentation/widgets/clash_result_banner.dart';
 import 'package:clash_of_words/features/match/presentation/widgets/event_overlay.dart';
 import 'package:clash_of_words/features/match/presentation/widgets/move_layer.dart';
 import 'package:flutter/material.dart';
@@ -56,17 +57,25 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(MoveLayer), findsOne);
-      // Las cartas siguen a la vista mientras se muestra el resultado.
+      // Las cartas siguen a la vista mientras se muestra el resultado, que
+      // sale una sola vez, al centro de la mesa.
       await tester.pump(const Duration(milliseconds: 600));
       expect(
         find.descendant(
           of: find.byType(MoveLayer),
           matching: find.text('You win the Clash by Rarity.'),
         ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ClashResultBanner),
+          matching: find.text('You win the Clash by Rarity.'),
+        ),
         findsOne,
       );
-      // La mesa de fondo todavía no cuenta lo que pasó: sin trofeos, sin
-      // el resultado en el medio ni en el registro.
+      // La mesa de fondo todavía no cuenta lo que pasó: sin trofeos ni el
+      // resultado en el registro.
       expect(find.text('No trophies'), findsNWidgets(2));
       expect(find.text('You win the Clash by Rarity.'), findsOne);
 
@@ -76,6 +85,7 @@ void main() {
       expect(viewOf(container).moves, isNull);
       // Cuando las cartas llegan, la mesa y el registro lo cuentan.
       expect(find.text('No trophies'), findsOne);
+      expect(find.byType(ClashResultBanner), findsOne);
       expect(find.text('You win the Clash by Rarity.'), findsNWidgets(2));
     });
 

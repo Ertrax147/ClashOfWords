@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../home/presentation/home_screen.dart';
+import '../../home/presentation/student_home_screen.dart';
 import '../auth_providers.dart';
 import '../domain/app_user.dart';
 import 'student_login_screen.dart';
@@ -23,37 +23,11 @@ class SessionGate extends ConsumerWidget {
       ),
       data: (user) => switch (user) {
         null => const StudentLoginScreen(),
-        Student() => const _StudentShell(),
+        Student() => const StudentHomeScreen(),
         Teacher(:final displayName) => _TeacherPanelPlaceholder(
           displayName: displayName,
         ),
       },
-    );
-  }
-}
-
-/// Menú del estudiante (la home actual), con un acceso para cambiar de
-/// usuario (RNF-05).
-class _StudentShell extends ConsumerWidget {
-  const _StudentShell();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        actions: [
-          TextButton(
-            onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text(
-              'Not you? Switch user',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-      body: const HomeScreen(),
     );
   }
 }

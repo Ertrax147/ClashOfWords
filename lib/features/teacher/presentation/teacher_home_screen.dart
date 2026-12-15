@@ -3,12 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
+import '../courses/presentation/students_courses_screen.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
 /// (RF-01).
 ///
-/// Cada sección se implementa en su propia tarea; mientras no exista, el
-/// contenido muestra "Coming soon".
+/// "Students & courses" ya está implementada (CU-14); las demás secciones
+/// muestran "Coming soon" hasta que existan.
 class TeacherHomeScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const TeacherHomeScreen({super.key});
@@ -80,7 +81,13 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                       ),
                     ),
                   ),
-                  Expanded(child: _ComingSoonNotice(section: _selected)),
+                  Expanded(
+                    child: switch (_selected) {
+                      _PanelSection.studentsAndCourses =>
+                        const StudentsCoursesScreen(),
+                      _ => _ComingSoonNotice(section: _selected),
+                    },
+                  ),
                 ],
               ),
             ),
@@ -115,14 +122,13 @@ enum _PanelSection {
     label: 'Students & courses',
     icon: Icons.groups_outlined,
     selectedIcon: Icons.groups,
-    description: 'Students and courses are not available yet.',
   );
 
   const _PanelSection({
     required this.label,
     required this.icon,
     required this.selectedIcon,
-    required this.description,
+    this.description = '',
   });
 
   /// Nombre visible de la sección.
@@ -134,7 +140,8 @@ enum _PanelSection {
   /// Icono de la sección seleccionada.
   final IconData selectedIcon;
 
-  /// Texto que explica qué falta para que la sección exista.
+  /// Texto que explica qué falta para que la sección exista; vacío cuando la
+  /// sección ya está implementada.
   final String description;
 }
 

@@ -5,6 +5,7 @@ import 'package:clash_of_words/features/collection/collection_providers.dart';
 import 'package:clash_of_words/features/home/presentation/student_home_screen.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
 import 'package:clash_of_words/features/profile/profile_providers.dart';
+import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/presentation/teacher_home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -96,7 +97,6 @@ void main() {
     const expected = {
       'Reward codes': 'Reward codes are not available yet.',
       'Stats': 'Statistics are not available yet.',
-      'Students & courses': 'Students and courses are not available yet.',
       'Cards': 'Card management is not available yet.',
     };
 
@@ -106,6 +106,19 @@ void main() {
       expect(find.text('Coming soon'), findsOneWidget);
       expect(find.text(entry.value), findsOneWidget);
     }
+  });
+
+  testWidgets('Students & courses opens the courses screen (AC-T009-1)', (
+    tester,
+  ) async {
+    await pumpGate(tester, teacher);
+
+    await tester.tap(railItem('Students & courses'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StudentsCoursesScreen), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
+    expect(find.text('No courses yet. Create the first one.'), findsOneWidget);
   });
 
   testWidgets('a teacher session never shows the student menu (AC-T008-2)', (

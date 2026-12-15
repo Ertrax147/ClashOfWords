@@ -646,9 +646,10 @@ class _SidePanel extends ConsumerWidget {
               child: const Text('Back to menu'),
             ),
           SizedBox(height: compact ? 4 : 8),
-          Expanded(
-            child: MatchLogPanel(messages: view.visibleLog, compact: compact),
-          ),
+          MatchLogPanel(messages: view.visibleLog, compact: compact),
+          // El registro colapsado deja espacio libre: se lo damos a la mano
+          // del estudiante, más abajo.
+          const Spacer(),
           SizedBox(height: compact ? 4 : 8),
           _handRow(
             context,

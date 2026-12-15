@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../catalog/domain/card_catalog.dart';
+import '../../history/domain/match_record.dart';
+import '../../history/history_providers.dart';
 import 'ability_text.dart';
 import 'match_zones.dart';
 
@@ -227,6 +229,17 @@ class MatchController extends Notifier<MatchViewState?> {
   /// explicarlo en el registro cuando las cartas ya cambiaron de zona.
   _ClashSnapshot? _clashSnapshot;
 
+  /// Id de la partida en curso, para registrarla una sola vez en el
+  /// historial (RF-09).
+  String _matchId = '';
+
+  /// Si la partida en curso ya quedó en el historial.
+  bool _recorded = false;
+
+  /// Si la partida en curso se guarda en el historial. La demostración no
+  /// se guarda.
+  bool _recordHistory = true;
+
   @override
   MatchViewState? build() => null;
 
@@ -241,6 +254,9 @@ class MatchController extends Notifier<MatchViewState?> {
   /// [difficulty] elige cómo arma el rival su mazo cuando no se da
   /// [systemDeck] (RF-15): Fácil usa un mazo al azar y Normal, [starterDeck]
   /// con Items y Effects acordes a las Class de sus Creatures.
+  ///
+  /// [recordHistory] en `false` no guarda la partida en el historial del
+  /// estudiante al terminar (la usa la demostración).
   void startMatch(
     CardCatalog catalog, {
     PlayerDeck? humanDeck,
@@ -248,6 +264,7 @@ class MatchController extends Notifier<MatchViewState?> {
     OpponentDifficulty difficulty = OpponentDifficulty.easy,
     bool shuffle = true,
     Random? random,
+    bool recordHistory = true,
   }) {
     final Random matchRandom = random ?? ref.read(matchRandomProvider);
     final match = GameMatch(
@@ -281,6 +298,9 @@ class MatchController extends Notifier<MatchViewState?> {
     _zones = snapshotZones(match);
     _clashNumber = 0;
     _clashSnapshot = null;
+    _matchId = MatchRecord.newId();
+    _recorded = false;
+    _recordHistory = recordHistory;
   }
 
   /// Revela las Creatures del próximo Clash. Si la partida sigue, el
@@ -594,6 +614,48 @@ class MatchController extends Notifier<MatchViewState?> {
       // El registro espera a que las cartas lleguen antes de contar qué pasó.
       logVisible: animating ? (current.logVisible ?? current.log.length) : null,
     );
+    if (current.match.phase == MatchPhase.finished) {
+      _recordFinished(current.match, current.difficulty);
+    }
+  }
+
+  /// Guarda la partida terminada en el historial del estudiante, una sola
+  /// vez por partida (RF-09, CU-13).
+  void _recordFinished(GameMatch match, OpponentDifficulty difficulty) {
+    if (_recorded || !_recordHistory) return;
+    _recorded = true;
+    final repository = ref.read(matchHistoryRepositoryProvider);
+    if (repository == null) return;
+    final result = match.result;
+    final mine = humanPlayer == Player.one
+        ? result.trophiesOfOne
+        : result.trophiesOfTwo;
+    final theirs = humanPlayer == Player.one
+        ? result.trophiesOfTwo
+        : result.trophiesOfOne;
+    final record = MatchRecord(
+      id: _matchId,
+      mode: MatchMode.vsSystem,
+      difficulty: switch (difficulty) {
+        OpponentDifficulty.easy => MatchDifficulty.easy,
+        OpponentDifficulty.normal => MatchDifficulty.normal,
+      },
+      outcome: switch (result.winner) {
+        null => MatchOutcome.draw,
+        humanPlayer => MatchOutcome.win,
+        _ => MatchOutcome.loss,
+      },
+      myTrophies: mine,
+      opponentTrophies: theirs,
+      playedAt: DateTime.now(),
+    );
+    // Si no se puede guardar, la partida igual termina con normalidad.
+    repository
+        .record(record)
+        .then(
+          (_) => ref.invalidate(matchHistoryProvider),
+          onError: (Object _) {},
+        );
   }
 
   String _who(Player player) => player == humanPlayer ? 'You' : 'Opponent';

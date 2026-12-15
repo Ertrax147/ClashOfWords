@@ -21,6 +21,7 @@ class CardView extends StatelessWidget {
     this.onTap,
     this.dimmed = false,
     this.highlighted = false,
+    this.borderColor,
   });
 
   /// Carta a mostrar.
@@ -41,6 +42,10 @@ class CardView extends StatelessWidget {
   /// Si se resalta con un borde, por ejemplo porque se puede jugar.
   final bool highlighted;
 
+  /// Color del borde cuando no está resaltada, por ejemplo el del dueño de
+  /// la carta. Sin él, la carta no lleva borde.
+  final Color? borderColor;
+
   @override
   Widget build(BuildContext context) {
     final image = catalog.imageOf(card);
@@ -56,6 +61,8 @@ class CardView extends StatelessWidget {
             borderRadius: BorderRadius.circular(height * 0.04),
             border: highlighted
                 ? Border.all(color: Colors.amberAccent, width: 3)
+                : borderColor != null
+                ? Border.all(color: borderColor!, width: 3)
                 : null,
             boxShadow: const [BoxShadow(blurRadius: 4, color: Colors.black45)],
           ),

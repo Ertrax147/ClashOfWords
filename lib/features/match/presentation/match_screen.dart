@@ -13,6 +13,7 @@ import 'widgets/commitment_overlay.dart';
 import 'widgets/event_overlay.dart';
 import 'widgets/match_log_panel.dart';
 import 'widgets/move_layer.dart';
+import 'widgets/player_colors.dart';
 import 'widgets/wood_background.dart';
 import 'widgets/zone_keys.dart';
 
@@ -151,6 +152,9 @@ const _textColor = Colors.white;
 const _mutedColor = Colors.white70;
 const _shadow = [Shadow(blurRadius: 4, color: Colors.black)];
 
+/// Color de los espacios vacíos de [player]: el suyo, más tenue.
+Color _slotColor(Player player) => playerColor(player).withValues(alpha: 0.6);
+
 /// Columna izquierda: el Trophy Stack del rival arriba y el del estudiante
 /// abajo.
 class _TrophyColumn extends StatelessWidget {
@@ -173,6 +177,7 @@ class _TrophyColumn extends StatelessWidget {
               cards: _shown(view, view.match.area(systemPlayer).trophyStack),
               catalog: view.catalog,
               cardHeight: cardHeight,
+              color: systemColor,
             ),
           ),
           ZoneMarker(
@@ -183,6 +188,7 @@ class _TrophyColumn extends StatelessWidget {
               catalog: view.catalog,
               cardHeight: cardHeight,
               titleOnTop: true,
+              color: humanColor,
             ),
           ),
         ],
@@ -240,6 +246,7 @@ class _Board extends StatelessWidget {
               cards: _shown(view, area.discardStack),
               catalog: view.catalog,
               height: cardHeight,
+              color: playerColor(player),
             ),
           ),
         ),
@@ -249,6 +256,7 @@ class _Board extends StatelessWidget {
             child: DeckPile(
               count: area.deck.length + view.pendingFromDeck(player),
               height: cardHeight,
+              color: playerColor(player),
             ),
           ),
         ),
@@ -296,6 +304,7 @@ class _Board extends StatelessWidget {
                       height: cardHeight,
                       label: 'Effects',
                       icon: Icons.auto_awesome_outlined,
+                      color: _slotColor(player),
                     ),
                   )
                 : ListView(
@@ -417,6 +426,7 @@ class _CreatureSlot extends StatelessWidget {
                     height: height,
                     label: 'Creature',
                     icon: Icons.pets_outlined,
+                    color: _slotColor(player),
                   )
                 : SizedBox(
                     height: height,
@@ -441,6 +451,7 @@ class _CreatureSlot extends StatelessWidget {
                             card: inPlay.creature.card,
                             catalog: view.catalog,
                             height: height,
+                            borderColor: playerColor(player),
                           ),
                         ),
                       ],
@@ -456,8 +467,8 @@ class _CreatureSlot extends StatelessWidget {
                 children: [
                   Text(
                     'Power ${stats.power}',
-                    style: const TextStyle(
-                      color: _textColor,
+                    style: TextStyle(
+                      color: playerColor(player),
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
                       shadows: _shadow,
@@ -695,7 +706,11 @@ class _SidePanel extends ConsumerWidget {
       children: [
         Text(
           '$title (${hand.length})',
-          style: const TextStyle(color: _mutedColor, fontSize: 13),
+          style: TextStyle(
+            color: playerColor(player),
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 4),
         ZoneMarker(

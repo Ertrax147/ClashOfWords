@@ -9,4 +9,7 @@ abstract interface class ProfileRepository {
 
   /// El perfil, para mostrarlo siempre actualizado en la interfaz.
   Stream<PlayerProfile> watch();
+
+  /// Marca que ya se le entregó el mazo inicial (RF-11), para no repetirlo.
+  Future<void> markStarterDeckGranted();
 }

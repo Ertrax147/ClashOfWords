@@ -33,6 +33,13 @@ class SharedPrefsProfileRepository implements ProfileRepository {
   @override
   Stream<PlayerProfile> watch() => Stream.fromFuture(load());
 
+  @override
+  Future<void> markStarterDeckGranted() async {
+    final prefs = await SharedPreferences.getInstance();
+    final profile = (await load()).copyWith(starterDeckGranted: true);
+    await prefs.setString(_key, jsonEncode(_toJson(profile)));
+  }
+
   Future<PlayerProfile> _createDefault(SharedPreferences prefs) async {
     final profile = PlayerProfile(username: username);
     await prefs.setString(_key, jsonEncode(_toJson(profile)));

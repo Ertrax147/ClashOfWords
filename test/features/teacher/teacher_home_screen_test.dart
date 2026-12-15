@@ -5,6 +5,7 @@ import 'package:clash_of_words/features/collection/collection_providers.dart';
 import 'package:clash_of_words/features/home/presentation/student_home_screen.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
 import 'package:clash_of_words/features/profile/profile_providers.dart';
+import 'package:clash_of_words/features/teacher/codes/presentation/reward_codes_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/presentation/teacher_home_screen.dart';
 import 'package:flutter/material.dart';
@@ -95,7 +96,6 @@ void main() {
     await pumpGate(tester, teacher);
 
     const expected = {
-      'Reward codes': 'Reward codes are not available yet.',
       'Stats': 'Statistics are not available yet.',
       'Cards': 'Card management is not available yet.',
     };
@@ -106,6 +106,22 @@ void main() {
       expect(find.text('Coming soon'), findsOneWidget);
       expect(find.text(entry.value), findsOneWidget);
     }
+  });
+
+  testWidgets('Reward codes opens the reward codes screen (AC-T010-1)', (
+    tester,
+  ) async {
+    await pumpGate(tester, teacher);
+
+    await tester.tap(railItem('Reward codes'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RewardCodesScreen), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
+    expect(
+      find.text('No reward codes yet. Create the first one.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Students & courses opens the courses screen (AC-T009-1)', (

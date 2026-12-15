@@ -1,0 +1,370 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../codes_providers.dart';
+import '../domain/reward_code.dart';
+import '../domain/reward_code_repository.dart';
+import '../domain/reward_spec.dart';
+
+/// Códigos de recompensa que el profesor entrega a sus estudiantes (RF-07,
+/// CU-15).
+///
+/// Se muestra dentro del panel del profesor, en la sección "Reward codes".
+/// Lista los códigos generados y ofrece el formulario para crear uno nuevo
+/// con coins o un sobre, indicando cuántas cuentas pueden canjearlo.
+class RewardCodesScreen extends ConsumerStatefulWidget {
+  /// Crea la pantalla.
+  const RewardCodesScreen({super.key});
+
+  @override
+  ConsumerState<RewardCodesScreen> createState() => _RewardCodesScreenState();
+}
+
+class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
+  Future<void> _createCode() async {
+    final created = await showDialog<RewardCode>(
+      context: context,
+      builder: (_) => const _RewardCodeFormDialog(),
+    );
+    if (created == null || !mounted) return;
+    ref.invalidate(rewardCodesProvider);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Code ${created.code} created.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final codes = ref.watch(rewardCodesProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          child: Row(
+            children: [
+              Semantics(
+                header: true,
+                child: Text('Reward codes', style: theme.textTheme.titleMedium),
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: _createCode,
+                icon: const Icon(Icons.add),
+                label: const Text('New code'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: codes.when(
+            loading: () => const _Loading('Loading reward codes'),
+            error: (_, _) => _ErrorState(
+              message: 'Could not load the reward codes.',
+              onRetry: () => ref.invalidate(rewardCodesProvider),
+            ),
+            data: (codes) => codes.isEmpty
+                ? const _Message('No reward codes yet. Create the first one.')
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: codes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) =>
+                        _RewardCodeTile(code: codes[index]),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Un código generado, con su recompensa y el número de cuentas que pueden
+/// canjearlo.
+class _RewardCodeTile extends StatelessWidget {
+  const _RewardCodeTile({required this.code});
+
+  final RewardCode code;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final spec = code.spec;
+    final reward = switch (spec.kind) {
+      RewardKind.coins => '${spec.amount} coins',
+      RewardKind.envelope =>
+        spec.amount == 1 ? '1 envelope' : '${spec.amount} envelopes',
+    };
+    final accounts = spec.maxRedemptions == 1
+        ? '1 account can redeem it'
+        : '${spec.maxRedemptions} accounts can redeem it';
+    return Card(
+      child: ListTile(
+        leading: Icon(switch (spec.kind) {
+          RewardKind.coins => Icons.monetization_on_outlined,
+          RewardKind.envelope => Icons.inventory_2_outlined,
+        }),
+        title: Text(
+          code.code,
+          style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.2),
+        ),
+        subtitle: Text('$reward · $accounts'),
+      ),
+    );
+  }
+}
+
+/// Decoración de los campos del panel.
+///
+/// Las ayudas, los errores y la etiqueta flotante se fijan a bodyMedium
+/// (14 sp) porque los estilos por defecto son más chicos y RNF-10 pide 14 pt
+/// como mínimo.
+InputDecoration _fieldDecoration(
+  ThemeData theme, {
+  required String labelText,
+  String? helperText,
+}) => InputDecoration(
+  labelText: labelText,
+  helperText: helperText,
+  helperStyle: theme.textTheme.bodyMedium,
+  errorStyle: theme.textTheme.bodyMedium?.copyWith(
+    color: theme.colorScheme.error,
+  ),
+  floatingLabelStyle: theme.textTheme.bodyMedium?.copyWith(
+    color: theme.colorScheme.primary,
+  ),
+  border: const OutlineInputBorder(),
+);
+
+/// Formulario de código nuevo: tipo de recompensa, cantidad de coins y
+/// número de cuentas que pueden canjearlo (CU-15).
+class _RewardCodeFormDialog extends ConsumerStatefulWidget {
+  const _RewardCodeFormDialog();
+
+  @override
+  ConsumerState<_RewardCodeFormDialog> createState() =>
+      _RewardCodeFormDialogState();
+}
+
+class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _amountController = TextEditingController(text: '100');
+  final _accountsController = TextEditingController(text: '1');
+  RewardKind _kind = RewardKind.coins;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _accountsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final created = await ref
+          .read(rewardCodeRepositoryProvider)
+          .create(
+            RewardSpec(
+              kind: _kind,
+              // Un sobre no lleva cantidad en CU-15: se entrega uno.
+              amount: _kind == RewardKind.coins
+                  ? int.parse(_amountController.text.trim())
+                  : 1,
+              maxRedemptions: int.parse(_accountsController.text.trim()),
+            ),
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop(created);
+    } on RewardCodeException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = explainRewardCodeError(error.code);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = rewardCodeUnexpectedError;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('New reward code'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Reward type', style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              SegmentedButton<RewardKind>(
+                key: const ValueKey('reward-kind-field'),
+                segments: const [
+                  ButtonSegment(
+                    value: RewardKind.coins,
+                    label: Text('Coins'),
+                    icon: Icon(Icons.monetization_on_outlined),
+                  ),
+                  ButtonSegment(
+                    value: RewardKind.envelope,
+                    label: Text('Envelope'),
+                    icon: Icon(Icons.inventory_2_outlined),
+                  ),
+                ],
+                selected: {_kind},
+                showSelectedIcon: false,
+                onSelectionChanged: _submitting
+                    ? null
+                    : (selection) => setState(() => _kind = selection.first),
+              ),
+              if (_kind == RewardKind.coins) ...[
+                const SizedBox(height: 16),
+                TextFormField(
+                  key: const ValueKey('reward-amount-field'),
+                  controller: _amountController,
+                  enabled: !_submitting,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.next,
+                  decoration: _fieldDecoration(theme, labelText: 'Coins'),
+                  validator: (value) {
+                    final coins = int.tryParse((value ?? '').trim());
+                    if (coins == null || coins <= 0) {
+                      return 'Enter a number of coins greater than 0.';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const ValueKey('reward-accounts-field'),
+                controller: _accountsController,
+                enabled: !_submitting,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: _fieldDecoration(
+                  theme,
+                  labelText: 'Accounts',
+                  helperText: 'How many accounts can redeem this code.',
+                ),
+                validator: (value) {
+                  final accounts = int.tryParse((value ?? '').trim());
+                  if (accounts == null || accounts <= 0) {
+                    return 'Enter at least 1 account.';
+                  }
+                  return null;
+                },
+              ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submitting ? null : _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          child: const Text('Create code'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Indicador de carga accesible para la lista.
+class _Loading extends StatelessWidget {
+  const _Loading(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) =>
+      Center(child: CircularProgressIndicator(semanticsLabel: label));
+}
+
+/// Mensaje para la lista vacía.
+class _Message extends StatelessWidget {
+  const _Message(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 18),
+      ),
+    ),
+  );
+}
+
+/// Mensaje de error de carga con la opción de reintentar.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

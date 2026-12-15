@@ -7,6 +7,7 @@ import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
 import '../domain/shop_repository.dart';
 import '../shop_providers.dart';
+import 'pack_opening_screen.dart';
 
 /// Explica en inglés, para la pantalla, qué salió mal en la tienda.
 String explainShopError(Object error) {
@@ -57,6 +58,16 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     ref.invalidate(collectionProvider);
   }
 
+  /// Muestra la apertura del sobre, si trae cartas.
+  Future<void> _openPack(List<String> cardIds) async {
+    if (cardIds.isEmpty || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PackOpeningScreen(cardIds: cardIds),
+      ),
+    );
+  }
+
   Future<void> _buy() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -65,6 +76,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       final result = await shop.buyPack(idempotencyKey: _newKey());
       _refresh();
       _show('Pack bought: ${result.cardIds.length} cards added.');
+      await _openPack(result.cardIds);
     } on Object catch (error) {
       _show(explainShopError(error), error: true);
     } finally {
@@ -86,6 +98,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         if (result.cardIds.isNotEmpty) '${result.cardIds.length} cards added',
       ];
       _show('Code redeemed: ${parts.join(', ')}.');
+      await _openPack(result.cardIds);
     } on Object catch (error) {
       _show(explainShopError(error), error: true);
     } finally {

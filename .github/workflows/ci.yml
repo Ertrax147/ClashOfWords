@@ -1,8 +1,9 @@
 name: CI
 
-# Integración continua (RNF-08 / T-004).
+# Integración continua (RNF-08 / T-004 y T-005).
 # Se ejecuta al integrar en `dev` (push) y en cada Pull Request hacia `dev`.
-# Solo analiza y prueba: no publica, no despliega y no construye el APK (eso es T-005).
+# Dos jobs independientes: `analyze-and-test` (análisis y pruebas) y `build-apk`
+# (construcción del APK debug y publicación como artefacto). No publica ni despliega.
 on:
   push:
     branches:
@@ -51,3 +52,37 @@ jobs:
       - name: Pruebas del motor (Dart puro, RNF-09)
         working-directory: packages/game_engine
         run: dart test
+
+  build-apk:
+    name: Build del APK (debug)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter 3.41.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.6
+          channel: stable
+          cache: true
+
+      - name: Versiones de la toolchain
+        run: flutter --version
+
+      # El proyecto es un workspace de Dart: esto resuelve la app y el motor.
+      - name: Instalar dependencias del workspace
+        run: flutter pub get
+
+      # Gate `build` del DoD: si el APK no compila, el job falla (rojo).
+      - name: Construir APK debug
+        run: flutter build apk --debug
+
+      # AC-T005-2: el resultado del build queda registrado como artefacto del run.
+      - name: Publicar APK debug como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

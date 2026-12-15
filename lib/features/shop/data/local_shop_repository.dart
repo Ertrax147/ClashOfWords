@@ -13,10 +13,6 @@ import 'local_pack_generator.dart';
 /// Precio de un sobre por defecto, en coins (RF-12).
 const defaultPackPrice = 50;
 
-/// Última operación de la tienda, para que dos toques seguidos no se
-/// mezclen: cada operación espera a que termine la anterior.
-Future<void> _lastOperation = Future.value();
-
 /// Tienda que guarda todo en la tablet (CU-11, CU-12), separado por
 /// [username] (RNF-05).
 ///
@@ -54,6 +50,10 @@ class LocalShopRepository implements ShopRepository {
 
   @override
   final int packPrice;
+
+  /// Última operación, para que dos toques seguidos no se mezclen: cada
+  /// operación espera a que termine la anterior.
+  Future<void> _lastOperation = Future.value();
 
   String get _purchasesKey => 'shop_purchases_$username';
   String get _redeemedKey => 'shop_redeemed_$username';

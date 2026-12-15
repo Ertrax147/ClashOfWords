@@ -11,6 +11,7 @@ import 'widgets/card_piles.dart';
 import 'widgets/card_view.dart';
 import 'widgets/commitment_overlay.dart';
 import 'widgets/event_overlay.dart';
+import 'widgets/match_log_panel.dart';
 import 'widgets/move_layer.dart';
 import 'widgets/wood_background.dart';
 import 'widgets/zone_keys.dart';
@@ -646,35 +647,7 @@ class _SidePanel extends ConsumerWidget {
             ),
           SizedBox(height: compact ? 4 : 8),
           Expanded(
-            child: Container(
-              padding: EdgeInsets.all(compact ? 6 : 8),
-              decoration: BoxDecoration(
-                color: Colors.black26,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ListView(
-                reverse: true,
-                children: [
-                  for (final message in view.visibleLog.reversed)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: isClashHeader(message) ? 8 : 2,
-                        bottom: 2,
-                      ),
-                      child: Text(
-                        message,
-                        style: TextStyle(
-                          color: _textColor,
-                          fontSize: compact ? 12 : 13,
-                          fontWeight: isClashHeader(message)
-                              ? FontWeight.bold
-                              : null,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            child: MatchLogPanel(messages: view.visibleLog, compact: compact),
           ),
           SizedBox(height: compact ? 4 : 8),
           _handRow(

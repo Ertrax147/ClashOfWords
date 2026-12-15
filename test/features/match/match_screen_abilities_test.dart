@@ -200,7 +200,16 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Use Leadership'), findsOne);
       expect(find.text('Clash!'), findsOne);
-      // El registro sigue teniendo espacio para varias líneas.
+      // El registro colapsado deja espacio para el botón de habilidad.
+      final button = tester.getSize(
+        find.widgetWithText(OutlinedButton, 'Show log'),
+      );
+      expect(button.width, greaterThanOrEqualTo(48));
+      expect(button.height, greaterThanOrEqualTo(48));
+
+      // El botón abre el registro completo, con espacio para varias líneas.
+      await tester.tap(find.text('Show log'));
+      await tester.pumpAndSettle();
       final logFinder = find.byWidgetPredicate(
         (widget) => widget is ListView && widget.reverse,
       );

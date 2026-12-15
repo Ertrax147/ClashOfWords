@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
+import '../data/local_shop_repository.dart';
 import '../domain/shop_repository.dart';
 import '../shop_providers.dart';
 import 'pack_opening_screen.dart';
+import 'shop_dialog_frame.dart';
 
 /// Explica en inglés, para la pantalla, qué salió mal en la tienda.
 ///
@@ -25,10 +27,55 @@ String explainShopError(Object error, {String action = 'This'}) {
   };
 }
 
-/// Tienda: saldo, precio del sobre, compra y canje de códigos (CU-11,
-/// CU-12).
+/// Clave nueva para cada compra: el repositorio no cobra dos veces con la
+/// misma.
+String newIdempotencyKey() =>
+    '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
+
+/// Actualiza el saldo y la colección en la interfaz.
+void refreshAfterShop(WidgetRef ref) {
+  ref.invalidate(profileProvider);
+  ref.invalidate(collectionProvider);
+}
+
+/// Abre la tienda como ventana modal (CU-11).
+Future<void> showShopDialog(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (_) => const ShopScreen(),
+);
+
+/// Fila "Your Balance:" con el saldo en amarillo.
+class BalanceRow extends ConsumerWidget {
+  /// Crea la fila.
+  const BalanceRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coins = ref.watch(profileProvider).value?.coins;
+    return Row(
+      children: [
+        const Expanded(
+          child: Text('Your Balance:', style: TextStyle(fontSize: 16)),
+        ),
+        const Icon(Icons.monetization_on, color: Colors.amber),
+        const SizedBox(width: 4),
+        Text(
+          '${coins ?? '…'} Coins',
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.amber,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tienda "Vocabulary Card Shop": saldo, sobre, compra y, después de
+/// comprar, la apertura del sobre (CU-11).
 class ShopScreen extends ConsumerStatefulWidget {
-  /// Crea la pantalla.
+  /// Crea la ventana.
   const ShopScreen({super.key});
 
   @override
@@ -36,75 +83,37 @@ class ShopScreen extends ConsumerStatefulWidget {
 }
 
 class _ShopScreenState extends ConsumerState<ShopScreen> {
-  final _codeController = TextEditingController();
   bool _busy = false;
-  String? _message;
-  bool _messageIsError = false;
+  String? _error;
 
-  @override
-  void dispose() {
-    _codeController.dispose();
-    super.dispose();
-  }
+  /// Cartas del sobre que se está abriendo, o `null` si se ve la tienda.
+  List<String>? _opening;
 
-  /// Clave nueva para cada compra: el repositorio no cobra dos veces con la
-  /// misma.
-  String _newKey() =>
-      '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
-
-  void _show(String message, {bool error = false}) => setState(() {
-    _message = message;
-    _messageIsError = error;
-  });
-
-  void _refresh() {
-    ref.invalidate(profileProvider);
-    ref.invalidate(collectionProvider);
-  }
-
-  /// Muestra la apertura del sobre, si trae cartas.
-  Future<void> _openPack(List<String> cardIds) async {
-    if (cardIds.isEmpty || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PackOpeningScreen(cardIds: cardIds),
-      ),
-    );
-  }
+  /// Cambia en cada sobre, para que la vista de apertura empiece de cero.
+  int _packNumber = 0;
 
   Future<void> _buy() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final shop = await ref.read(shopRepositoryProvider.future);
-      final result = await shop.buyPack(idempotencyKey: _newKey());
-      _refresh();
-      _show('Pack bought: ${result.cardIds.length} cards added.');
-      await _openPack(result.cardIds);
+      final result = await shop.buyPack(idempotencyKey: newIdempotencyKey());
+      refreshAfterShop(ref);
+      if (mounted) {
+        setState(() {
+          _opening = result.cardIds;
+          _packNumber++;
+        });
+      }
     } on Object catch (error) {
-      _show(explainShopError(error, action: 'Buying packs'), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _redeem() async {
-    final code = _codeController.text.trim();
-    if (_busy || code.isEmpty) return;
-    setState(() => _busy = true);
-    try {
-      final shop = await ref.read(shopRepositoryProvider.future);
-      final result = await shop.redeemCode(code);
-      _refresh();
-      _codeController.clear();
-      final parts = [
-        if (result.coins > 0) '+${result.coins} coins',
-        if (result.cardIds.isNotEmpty) '${result.cardIds.length} cards added',
-      ];
-      _show('Code redeemed: ${parts.join(', ')}.');
-      await _openPack(result.cardIds);
-    } on Object catch (error) {
-      _show(explainShopError(error, action: 'Redeeming codes'), error: true);
+      if (mounted) {
+        setState(
+          () => _error = explainShopError(error, action: 'Buying packs'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -112,105 +121,94 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final coins = ref.watch(profileProvider).value?.coins;
-    final price = ref.watch(shopRepositoryProvider).value?.packPrice;
+    final price =
+        ref.watch(shopRepositoryProvider).value?.packPrice ?? defaultPackPrice;
+    final opening = _opening;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF1B2636),
-      appBar: AppBar(title: const Text('Shop')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(16),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.monetization_on_outlined),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Balance: ${coins ?? '…'} coins',
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ),
-                ],
+    return ShopDialogFrame(
+      icon: Icons.lock_outline,
+      iconColor: Colors.amber,
+      title: 'Vocabulary Card Shop',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const BalanceRow(),
+          const SizedBox(height: 16),
+          if (opening == null) ...[
+            const _PackImage(),
+            const SizedBox(height: 12),
+            const Text(
+              'Vocabulary Booster Pack',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Expands your collection with 3 randomly selected words from '
+              'the active catalog',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _busy ? null : _buy,
+              style: shopOrangeButton,
+              child: Text('Buy Pack for $price Coins'),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.redAccent, fontSize: 16),
               ),
-              const SizedBox(height: 24),
-              Card(
-                color: const Color(0xFF26354B),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Text('Card pack', style: TextStyle(fontSize: 20)),
-                      const SizedBox(height: 4),
-                      const Text('3 random cards'),
-                      Text('Price: ${price ?? '…'} coins'),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: _busy ? null : _buy,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(160, 48),
-                        ),
-                        child: const Text('Buy pack'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Card(
-                color: const Color(0xFF26354B),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _codeController,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                          labelText: 'Redeem code',
-                          border: OutlineInputBorder(),
-                        ),
-                        onSubmitted: (_) => _redeem(),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: _busy ? null : _redeem,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(160, 48),
-                        ),
-                        child: const Text('Redeem'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (showConnectivitySwitch) ...[
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  title: const Text('Simulate no connection (debug)'),
-                  value: ref.watch(simulatedOfflineProvider),
-                  onChanged: ref.read(simulatedOfflineProvider.notifier).set,
-                ),
-              ],
-              if (_message != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  _message!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: _messageIsError
-                        ? Colors.redAccent
-                        : Colors.lightGreenAccent,
-                  ),
-                ),
-              ],
             ],
+            if (showConnectivitySwitch)
+              SwitchListTile(
+                title: const Text('Simulate no connection (debug)'),
+                value: ref.watch(simulatedOfflineProvider),
+                onChanged: ref.read(simulatedOfflineProvider.notifier).set,
+              ),
+          ] else
+            PackOpeningView(
+              key: ValueKey('pack-$_packNumber'),
+              cardIds: opening,
+              error: _error,
+              onBuyAnother: _busy ? null : _buy,
+              onDone: () => Navigator.of(context).pop(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Imagen del sobre: el logo del juego sobre fondo verde.
+class _PackImage extends StatelessWidget {
+  const _PackImage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 150,
+        height: 190,
+        decoration: BoxDecoration(
+          color: const Color(0xFF2E9E4F),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white54, width: 2),
+          boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black54)],
+        ),
+        alignment: Alignment.center,
+        child: const Text(
+          'CLASH\nOF\nWORDS',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+            height: 1.1,
           ),
         ),
       ),

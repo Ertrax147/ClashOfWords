@@ -27,85 +27,114 @@ Rarity? _rarityOf(GameCard card) => switch (card) {
 String _capitalized(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 
-/// Apertura de un sobre: las cartas empiezan boca abajo y se dan vuelta al
-/// tocarlas, con un brillo que depende de su Rarity (CU-11).
+/// Apertura de un sobre dentro de la ventana de la tienda: las cartas
+/// empiezan boca abajo y se dan vuelta al tocarlas, con un brillo que
+/// depende de su Rarity (CU-11). Cuando se dieron vuelta todas, muestra el
+/// resultado y los botones.
 ///
-/// Las cartas ya están en la colección cuando se abre esta pantalla; al
-/// final, "Add to collection" cierra el sobre.
-class PackOpeningScreen extends ConsumerStatefulWidget {
-  /// Crea la pantalla para las cartas [cardIds] del sobre.
-  const PackOpeningScreen({super.key, required this.cardIds});
+/// Las cartas ya están en la colección cuando se muestra esta vista.
+class PackOpeningView extends ConsumerStatefulWidget {
+  /// Crea la vista para las cartas [cardIds] del sobre. Sin [onBuyAnother]
+  /// no muestra el botón de comprar otro sobre.
+  const PackOpeningView({
+    super.key,
+    required this.cardIds,
+    required this.onDone,
+    this.onBuyAnother,
+    this.error,
+  });
 
   /// Ids de las cartas del sobre, en el orden en que salieron.
   final List<String> cardIds;
 
+  /// Acción de "Done & Return to Deck".
+  final VoidCallback onDone;
+
+  /// Acción de "Buy Another Pack", o `null` si no se puede.
+  final VoidCallback? onBuyAnother;
+
+  /// Mensaje de error de la última compra, si falló.
+  final String? error;
+
   @override
-  ConsumerState<PackOpeningScreen> createState() => _PackOpeningScreenState();
+  ConsumerState<PackOpeningView> createState() => _PackOpeningViewState();
 }
 
-class _PackOpeningScreenState extends ConsumerState<PackOpeningScreen> {
-  late final Set<int> _revealed = {};
+class _PackOpeningViewState extends ConsumerState<PackOpeningView> {
+  final Set<int> _revealed = {};
 
   bool get _allRevealed => _revealed.length == widget.cardIds.length;
 
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider);
-    final height = min(260.0, MediaQuery.sizeOf(context).height * 0.5);
+    final height = min(220.0, MediaQuery.sizeOf(context).height * 0.4);
 
-    return PopScope(
-      canPop: _allRevealed,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF1B2636),
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: const Text('Your new cards'),
-        ),
-        body: catalog.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(child: Text('Could not load cards: $error')),
-          data: (catalog) => Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _allRevealed ? 'All cards revealed!' : 'Tap a card to flip it',
-                    style: const TextStyle(fontSize: 18),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 16,
-                    runSpacing: 16,
-                    children: [
-                      for (var i = 0; i < widget.cardIds.length; i++)
-                        _FlipCard(
-                          key: ValueKey('pack-card-$i'),
-                          card: catalog.byId(widget.cardIds[i])!.card,
-                          catalog: catalog,
-                          height: height,
-                          revealed: _revealed.contains(i),
-                          onTap: () => setState(() => _revealed.add(i)),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _allRevealed
-                        ? () => Navigator.of(context).pop()
-                        : null,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(200, 48),
-                    ),
-                    child: const Text('Add to collection'),
-                  ),
-                ],
-              ),
+    return catalog.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Text('Could not load cards: $error'),
+      data: (catalog) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _allRevealed
+                ? '\u{1F389} PACK OPENED SUCCESSFULLY!'
+                : 'Tap a card to flip it',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: _allRevealed ? Colors.lightGreenAccent : Colors.white70,
             ),
           ),
-        ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (var i = 0; i < widget.cardIds.length; i++)
+                _FlipCard(
+                  key: ValueKey('pack-card-$i'),
+                  card: catalog.byId(widget.cardIds[i])!.card,
+                  catalog: catalog,
+                  height: height,
+                  revealed: _revealed.contains(i),
+                  onTap: () => setState(() => _revealed.add(i)),
+                ),
+            ],
+          ),
+          if (_allRevealed) ...[
+            const SizedBox(height: 16),
+            if (widget.error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  widget.error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.redAccent),
+                ),
+              ),
+            if (widget.onBuyAnother != null)
+              FilledButton(
+                onPressed: widget.onBuyAnother,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF7E3FD6),
+                  minimumSize: const Size(double.infinity, 56),
+                  textStyle: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                child: const Text('Buy Another Pack'),
+              ),
+            TextButton(
+              onPressed: widget.onDone,
+              child: const Text('Done & Return to Deck'),
+            ),
+          ],
+        ],
       ),
     );
   }

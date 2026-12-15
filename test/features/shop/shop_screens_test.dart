@@ -8,6 +8,7 @@ import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.da
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/shop/domain/redeem_code.dart';
 import 'package:clash_of_words/features/shop/presentation/pack_opening_screen.dart';
+import 'package:clash_of_words/features/shop/presentation/redeem_dialog.dart';
 import 'package:clash_of_words/features/shop/presentation/shop_screen.dart';
 import 'package:clash_of_words/features/shop/shop_providers.dart';
 import 'package:flutter/material.dart';
@@ -44,8 +45,12 @@ void main() {
     }
   }
 
-  group('PackOpeningScreen', () {
-    Future<List<String>> pumpOpening(WidgetTester tester) async {
+  group('PackOpeningView', () {
+    Future<void> pumpOpening(
+      WidgetTester tester, {
+      VoidCallback? onBuyAnother,
+      VoidCallback? onDone,
+    }) async {
       final ids = [
         catalog.cardsOf<Creature>().first.id,
         catalog.cardsOf<Item>().first.id,
@@ -56,11 +61,27 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [catalogProvider.overrideWith((ref) => catalog)],
-          child: MaterialApp(home: PackOpeningScreen(cardIds: ids)),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PackOpeningView(
+                  cardIds: ids,
+                  onBuyAnother: onBuyAnother,
+                  onDone: onDone ?? () {},
+                ),
+              ),
+            ),
+          ),
         ),
       );
       await pumpUntil(tester, find.byKey(const ValueKey('pack-card-0')));
-      return ids;
+    }
+
+    Future<void> flip(WidgetTester tester, int index) async {
+      await tester.tap(find.byKey(ValueKey('pack-card-$index')));
+      // El primer frame arranca la animación; el segundo la termina.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
     }
 
     testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
@@ -69,41 +90,51 @@ void main() {
       expect(find.byIcon(Icons.help_outline), findsNWidgets(3));
       expect(find.byType(Image), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('pack-card-0')));
-      // El primer frame arranca la animación; el segundo la termina.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
+      await flip(tester, 0);
 
       expect(find.byIcon(Icons.help_outline), findsNWidgets(2));
       expect(find.byType(Image), findsOneWidget);
     });
 
-    testWidgets('Add to collection unlocks after flipping all', (tester) async {
-      await pumpOpening(tester);
-      FilledButton button() => tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Add to collection'),
+    testWidgets('shows the result and buttons once all are flipped', (
+      tester,
+    ) async {
+      var again = 0;
+      var done = 0;
+      await pumpOpening(
+        tester,
+        onBuyAnother: () => again++,
+        onDone: () => done++,
       );
-      expect(button().onPressed, isNull);
+      expect(find.text('Buy Another Pack'), findsNothing);
+      expect(find.textContaining('PACK OPENED'), findsNothing);
 
       for (var i = 0; i < 3; i++) {
-        await tester.tap(find.byKey(ValueKey('pack-card-$i')));
-        await tester.pump(const Duration(milliseconds: 600));
+        await flip(tester, i);
       }
 
-      expect(find.text('All cards revealed!'), findsOneWidget);
-      expect(button().onPressed, isNotNull);
+      expect(find.textContaining('PACK OPENED SUCCESSFULLY!'), findsOneWidget);
+      await tester.tap(find.text('Buy Another Pack'));
+      await tester.tap(find.text('Done & Return to Deck'));
+      expect(again, 1);
+      expect(done, 1);
     });
 
-    testWidgets('legendary cards glow gold, commons do not', (tester) async {
+    testWidgets('rarity glow colors', (tester) async {
       expect(rarityGlow(Rarity.legendary), Colors.amberAccent);
       expect(rarityGlow(Rarity.common), isNull);
       expect(rarityGlow(Rarity.epic), isNot(rarityGlow(Rarity.rare)));
     });
   });
 
-  group('ShopScreen', () {
-    Future<ProviderContainer> pumpShop(WidgetTester tester) async {
-      final connectivity = FakeConnectivityService();
+  group('Shop and redeem dialogs', () {
+    late FakeConnectivityService connectivity;
+
+    Future<ProviderContainer> pumpDialog(
+      WidgetTester tester,
+      Widget dialog,
+    ) async {
+      connectivity = FakeConnectivityService();
       final container = ProviderContainer(
         overrides: [
           catalogProvider.overrideWith((ref) => catalog),
@@ -121,59 +152,114 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: ShopScreen()),
+          child: MaterialApp(home: Scaffold(body: dialog)),
         ),
       );
-      await pumpUntil(tester, find.text('Balance: 100 coins'));
+      await pumpUntil(tester, find.text('100 Coins'));
       return container;
     }
 
-    testWidgets('shows balance and price', (tester) async {
-      await pumpShop(tester);
+    Future<void> flipAll(WidgetTester tester) async {
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byKey(ValueKey('pack-card-$i')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+    }
 
-      expect(find.text('Balance: 100 coins'), findsOneWidget);
-      expect(find.text('Price: 50 coins'), findsOneWidget);
+    testWidgets('the shop shows title, balance, pack and price', (
+      tester,
+    ) async {
+      await pumpDialog(tester, const ShopScreen());
+
+      expect(find.text('Vocabulary Card Shop'), findsOneWidget);
+      expect(find.text('Your Balance:'), findsOneWidget);
+      expect(find.text('100 Coins'), findsOneWidget);
+      expect(find.text('Vocabulary Booster Pack'), findsOneWidget);
+      expect(find.textContaining('3 randomly selected words'), findsOneWidget);
+      expect(find.text('Buy Pack for 50 Coins'), findsOneWidget);
     });
 
-    testWidgets('Buy pack charges and opens the pack', (tester) async {
-      await pumpShop(tester);
+    testWidgets('buying shows the flip animation, then the result, and the '
+        'balance goes 100 -> 50 -> 0', (tester) async {
+      await pumpDialog(tester, const ShopScreen());
 
-      await tester.tap(find.text('Buy pack'));
+      await tester.tap(find.text('Buy Pack for 50 Coins'));
+      await pumpUntil(tester, find.text('Tap a card to flip it'));
+      expect(find.text('50 Coins'), findsOneWidget);
+      expect(find.textContaining('PACK OPENED'), findsNothing);
+
+      await flipAll(tester);
+      expect(find.textContaining('PACK OPENED SUCCESSFULLY!'), findsOneWidget);
+
+      await tester.tap(find.text('Buy Another Pack'));
+      await pumpUntil(tester, find.text('0 Coins'));
+      expect(find.text('0 Coins'), findsOneWidget);
+      expect(find.text('Tap a card to flip it'), findsOneWidget);
+
+      await flipAll(tester);
+      await tester.tap(find.text('Buy Another Pack'));
+      await pumpUntil(tester, find.text('Not enough coins to buy a pack.'));
+      expect(find.text('Not enough coins to buy a pack.'), findsOneWidget);
+      expect(find.text('0 Coins'), findsOneWidget);
+    });
+
+    testWidgets('without connection buying says it requires connection '
+        '(RF-08)', (tester) async {
+      await pumpDialog(tester, const ShopScreen());
+      connectivity.online = false;
+
+      await tester.tap(find.text('Buy Pack for 50 Coins'));
+      await pumpUntil(
+        tester,
+        find.text('Buying packs requires an internet connection.'),
+      );
+
+      expect(
+        find.text('Buying packs requires an internet connection.'),
+        findsOneWidget,
+      );
+      expect(find.text('100 Coins'), findsOneWidget);
+    });
+
+    testWidgets('the redeem window claims a coins code', (tester) async {
+      await pumpDialog(tester, const RedeemDialog());
+      expect(find.text('Redeem Reward Code'), findsOneWidget);
+      expect(find.textContaining('distributed by your teacher'), findsOne);
+
+      await tester.enterText(find.byType(TextField), 'coins50');
+      await tester.tap(find.text('Claim Reward'));
+      await pumpUntil(tester, find.text('Reward claimed: +50 coins!'));
+
+      expect(find.text('Reward claimed: +50 coins!'), findsOneWidget);
+    });
+
+    testWidgets('a pack code shows the cards flipping', (tester) async {
+      await pumpDialog(tester, const RedeemDialog());
+
+      await tester.enterText(find.byType(TextField), 'PACK1');
+      await tester.tap(find.text('Claim Reward'));
       await pumpUntil(tester, find.text('Tap a card to flip it'));
 
       expect(find.text('Tap a card to flip it'), findsOneWidget);
+      expect(find.text('Buy Another Pack'), findsNothing);
     });
 
-    testWidgets('redeeming a coins code updates the balance', (tester) async {
-      await pumpShop(tester);
+    testWidgets('the redeem window says when a code is repeated or without '
+        'connection', (tester) async {
+      await pumpDialog(tester, const RedeemDialog());
 
-      await tester.enterText(find.byType(TextField), 'coins50');
-      await tester.tap(find.text('Redeem'));
-      await pumpUntil(tester, find.text('Balance: 150 coins'));
+      await tester.enterText(find.byType(TextField), 'ONCE');
+      await tester.tap(find.text('Claim Reward'));
+      await pumpUntil(tester, find.textContaining('Reward claimed'));
+      await tester.enterText(find.byType(TextField), 'ONCE');
+      await tester.tap(find.text('Claim Reward'));
+      await pumpUntil(tester, find.text('You already redeemed this code.'));
+      expect(find.text('You already redeemed this code.'), findsOneWidget);
 
-      expect(find.text('Balance: 150 coins'), findsOneWidget);
-      expect(find.textContaining('+50 coins'), findsOneWidget);
-    });
-
-    testWidgets('without connection buying and redeeming say it requires '
-        'connection (RF-08)', (tester) async {
-      final container = await pumpShop(tester);
-      container.read(simulatedOfflineProvider.notifier).set(true);
-      (container.read(connectivityServiceProvider) as FakeConnectivityService)
-          .online = false;
-
-      await tester.tap(find.text('Buy pack'));
-      await pumpUntil(
-        tester,
-        find.text('Buying packs requires an internet connection.'),
-      );
-      expect(
-        find.text('Buying packs requires an internet connection.'),
-        findsOneWidget,
-      );
-
+      connectivity.online = false;
       await tester.enterText(find.byType(TextField), 'COINS50');
-      await tester.tap(find.text('Redeem'));
+      await tester.tap(find.text('Claim Reward'));
       await pumpUntil(
         tester,
         find.text('Redeeming codes requires an internet connection.'),
@@ -182,7 +268,6 @@ void main() {
         find.text('Redeeming codes requires an internet connection.'),
         findsOneWidget,
       );
-      expect(find.text('Balance: 100 coins'), findsOneWidget);
     });
   });
 }

@@ -69,6 +69,52 @@ class LocalAuthRepository implements AuthRepository {
     return student;
   }
 
+  /// Registra el perfil del estudiante que crea el profesor en el panel, en
+  /// el mismo almacén que lee [signInStudent] (AC-T009-3, CU-14).
+  ///
+  /// Es una ampliación mínima de esta capa local: cuando exista Supabase, el
+  /// alta de estudiantes pasará por `POST /estudiantes` (API-25). El nombre
+  /// se normaliza igual que en el login y [courseId] queda guardado para que
+  /// la sesión del estudiante conozca su curso.
+  ///
+  /// Devuelve `null` si ya hay un perfil con ese nombre, para que el panel lo
+  /// informe como `USERNAME_TAKEN` sin duplicar los códigos de error del
+  /// contrato. El llamador valida que el nombre no esté vacío.
+  Future<Student?> createStudentProfile(
+    String username, {
+    required String courseId,
+  }) async {
+    final normalized = username.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      throw ArgumentError.value(username, 'username', 'cannot be empty');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final students = _loadStudents(prefs);
+    if (students.containsKey(normalized)) return null;
+    final student = Student(
+      id: _newId(),
+      username: normalized,
+      courseId: courseId,
+    );
+    students[normalized] = student;
+    await _saveStudents(prefs, students);
+    return student;
+  }
+
+  /// Borra el perfil que acaba de crear el panel del profesor cuando la
+  /// escritura del roster falla, para no dejar el nombre de usuario ocupado
+  /// sin estudiante (compensación local, AC-T009-3, CR-03).
+  ///
+  /// No toca la sesión guardada. Es parte de la misma ampliación local que
+  /// [createStudentProfile]; con Supabase la operación será del backend.
+  Future<void> removeStudentProfile(String username) async {
+    final normalized = username.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    final students = _loadStudents(prefs);
+    if (students.remove(normalized) == null) return;
+    await _saveStudents(prefs, students);
+  }
+
   @override
   Future<TeacherChallenge> signInTeacher(String email, String password) async {
     final normalized = email.trim().toLowerCase();

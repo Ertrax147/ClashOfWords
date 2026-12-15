@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../collection/domain/collection.dart';
 import '../../collection/domain/collection_repository.dart';
 import '../../profile/domain/profile_repository.dart';
-import '../domain/pack_odds.dart';
 import '../domain/redeem_code.dart';
 import '../domain/shop_repository.dart';
 import 'local_pack_generator.dart';

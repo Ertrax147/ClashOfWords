@@ -10,8 +10,8 @@ import '../../deck_builder/presentation/deck_builder_screen.dart';
 import '../../demo/presentation/demo_setup_screen.dart';
 import '../../history/presentation/history_screen.dart';
 import '../../profile/profile_providers.dart';
+import '../../shop/presentation/shop_screen.dart';
 import 'mode_selection_screen.dart';
-import 'widgets/coming_soon_screen.dart';
 
 /// Menú principal del estudiante: accesos a jugar, su colección, sus mazos,
 /// la tienda, el historial y el catálogo de cartas.
@@ -54,7 +54,7 @@ class StudentHomeScreen extends ConsumerWidget {
       _MenuItem(
         icon: Icons.storefront_outlined,
         label: 'Shop',
-        onTap: () => open(const ComingSoonScreen(title: 'Shop')),
+        onTap: () => open(const ShopScreen()),
       ),
       _MenuItem(
         icon: Icons.history_outlined,

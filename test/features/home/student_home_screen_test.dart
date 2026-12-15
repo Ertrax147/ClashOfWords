@@ -180,14 +180,14 @@ void main() {
     expect(find.text('Coming soon'), findsNothing);
   });
 
-  for (final label in ['Shop']) {
-    testWidgets('$label shows Coming soon', (tester) async {
-      await pumpMenu(tester);
+  testWidgets('Shop opens the shop (CU-11, CU-12)', (tester) async {
+    await pumpMenu(tester);
 
-      await tester.tap(find.text(label));
-      await pumpUntil(tester, find.text('Coming soon'));
+    await tester.tap(find.text('Shop'));
+    await pumpUntil(tester, find.text('Buy pack'));
 
-      expect(find.text('Coming soon'), findsOneWidget);
-    });
-  }
+    expect(find.text('Buy pack'), findsOneWidget);
+    expect(find.text('Redeem code'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
+  });
 }

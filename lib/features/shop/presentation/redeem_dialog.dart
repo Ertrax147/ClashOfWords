@@ -56,7 +56,8 @@ class _RedeemDialogState extends ConsumerState<RedeemDialog> {
             : 'Reward claimed!';
         _cards = result.cardIds.isEmpty ? null : result.cardIds;
       });
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      debugPrint('Shop error: $error\n$stackTrace');
       if (mounted) {
         setState(
           () => _error = explainShopError(error, action: 'Redeeming codes'),

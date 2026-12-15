@@ -27,10 +27,17 @@ String explainShopError(Object error, {String action = 'This'}) {
   };
 }
 
+final _keyRandom = Random();
+int _keyCounter = 0;
+
 /// Clave nueva para cada compra: el repositorio no cobra dos veces con la
 /// misma.
+///
+/// No usa desplazamientos de bits: en web se truncan a 32 bits y
+/// `Random.nextInt(1 << 32)` lanzaba un error que impedía comprar.
 String newIdempotencyKey() =>
-    '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
+    '${DateTime.now().microsecondsSinceEpoch}-${_keyCounter++}-'
+    '${_keyRandom.nextInt(1000000)}';
 
 /// Actualiza el saldo y la colección en la interfaz.
 void refreshAfterShop(WidgetRef ref) {
@@ -108,7 +115,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           _packNumber++;
         });
       }
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      debugPrint('Shop error: $error\n$stackTrace');
       if (mounted) {
         setState(
           () => _error = explainShopError(error, action: 'Buying packs'),

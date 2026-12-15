@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:clash_of_words/app.dart';
+import 'package:clash_of_words/features/auth/auth_providers.dart';
+import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
@@ -10,6 +12,16 @@ import 'package:clash_of_words/features/match/presentation/match_controller.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
+
+/// Sesión fija de estudiante, para no depender de `SharedPreferences`.
+class _FixedSession extends SessionController {
+  _FixedSession(this._user);
+
+  final AppUser? _user;
+
+  @override
+  Future<AppUser?> build() async => _user;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +41,11 @@ void main() {
         savedDecksProvider.overrideWith((ref) => const <SavedDeck>[]),
         activeDeckIdProvider.overrideWith((ref) => null),
         matchRandomProvider.overrideWithValue(Random(seed)),
+        sessionProvider.overrideWith(
+          () => _FixedSession(
+            const Student(id: 'test-student', username: 'ana', courseId: ''),
+          ),
+        ),
       ],
     );
     addTearDown(container.dispose);

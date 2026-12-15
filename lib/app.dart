@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'features/home/presentation/home_screen.dart';
+import 'features/auth/presentation/session_gate.dart';
 
 /// Raíz de la app: tema y pantalla inicial.
 class ClashOfWordsApp extends StatelessWidget {
@@ -18,7 +18,7 @@ class ClashOfWordsApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const HomeScreen(),
+      home: const SessionGate(),
     );
   }
 }

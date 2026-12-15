@@ -1,0 +1,53 @@
+name: CI
+
+# Integración continua (RNF-08 / T-004).
+# Se ejecuta al integrar en `dev` (push) y en cada Pull Request hacia `dev`.
+# Solo analiza y prueba: no publica, no despliega y no construye el APK (eso es T-005).
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+
+# Permisos mínimos: lectura del repositorio. Sin secretos ni credenciales.
+permissions:
+  contents: read
+
+# Cancela ejecuciones previas de la misma referencia cuando llega una nueva.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    name: Análisis estático y pruebas (app y motor)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter 3.41.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.6
+          channel: stable
+          cache: true
+
+      - name: Versiones de la toolchain
+        run: flutter --version
+
+      # El proyecto es un workspace de Dart: esto resuelve la app y el motor.
+      - name: Instalar dependencias del workspace
+        run: flutter pub get
+
+      - name: Análisis estático
+        run: flutter analyze
+
+      - name: Pruebas de la app
+        run: flutter test
+
+      - name: Pruebas del motor (Dart puro, RNF-09)
+        working-directory: packages/game_engine
+        run: dart test

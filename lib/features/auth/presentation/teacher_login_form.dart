@@ -2,24 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/app_background.dart';
-import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
 import '../domain/auth_repository.dart';
-import 'student_login_screen.dart';
 
-/// Login del profesor: credenciales y, después, un código de seguridad
-/// (RF-01).
-class TeacherLoginScreen extends ConsumerStatefulWidget {
-  /// Crea la pantalla.
-  const TeacherLoginScreen({super.key});
+/// Formulario de login del profesor: credenciales y, después, un código de
+/// seguridad (RF-01). Va dentro de la tarjeta del login, bajo la pestaña
+/// "Teacher".
+class TeacherLoginForm extends ConsumerStatefulWidget {
+  /// Crea el formulario.
+  const TeacherLoginForm({super.key});
 
   @override
-  ConsumerState<TeacherLoginScreen> createState() => _TeacherLoginScreenState();
+  ConsumerState<TeacherLoginForm> createState() => _TeacherLoginFormState();
 }
 
-class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
+class _TeacherLoginFormState extends ConsumerState<TeacherLoginForm> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _codeController = TextEditingController();
@@ -63,12 +61,10 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
       _error = null;
     });
     try {
-      // SessionGate reemplaza esta pantalla cuando la sesión queda abierta;
-      // solo cerramos este paso intermedio, que seguiría encima.
+      // SessionGate reemplaza esta pantalla cuando la sesión queda abierta.
       await ref
           .read(sessionProvider.notifier)
           .verifyTeacherCode(challenge, _codeController.text);
-      if (mounted) Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = explainAuthError(e.code));
     } finally {
@@ -78,39 +74,12 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('Teacher Login')),
-      extendBodyBehindAppBar: false,
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: AppPanel(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      RoleSelector(
-                        teacherSelected: true,
-                        onStudent: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(height: 16),
-                      ..._challenge == null
-                          ? _credentialsForm()
-                          : _codeForm(_challenge!),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _challenge == null
+          ? _credentialsForm()
+          : _codeForm(_challenge!),
     );
   }
 

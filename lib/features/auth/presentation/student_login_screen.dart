@@ -7,13 +7,14 @@ import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
-import 'teacher_login_screen.dart';
+import 'role_selector.dart';
+import 'teacher_login_form.dart';
 
 /// Login del estudiante: solo con un nombre de usuario, sin datos
 /// personales, recordado en la tablet (RF-01, RNF-05).
 ///
-/// El selector "Student / Teacher" lleva al login del profesor, que sigue
-/// siendo la misma pantalla de antes.
+/// Las pestañas "Student / Teacher" cambian el formulario dentro de la misma
+/// tarjeta, sin cambiar de pantalla.
 class StudentLoginScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const StudentLoginScreen({super.key});
@@ -25,6 +26,7 @@ class StudentLoginScreen extends ConsumerStatefulWidget {
 class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
   final _usernameController = TextEditingController();
   bool _submitting = false;
+  LoginRole _role = LoginRole.student;
 
   @override
   void dispose() {
@@ -40,6 +42,36 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
     await ref
         .read(sessionProvider.notifier)
         .signInStudent(_usernameController.text);
+  }
+
+  Widget _studentForm() {
+    return Column(
+      key: const ValueKey('student-form'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Enter the username your teacher gave you.',
+          style: TextStyle(color: AppColors.lavender),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _usernameController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'Username',
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+        ),
+        const SizedBox(height: 20),
+        GradientButton(
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Sign In'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -68,33 +100,24 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
             ),
             const SizedBox(height: 16),
             RoleSelector(
-              teacherSelected: false,
-              onTeacher: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const TeacherLoginScreen(),
-                ),
-              ),
+              role: _role,
+              onChanged: (role) => setState(() => _role = role),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Enter the username your teacher gave you.',
-              style: TextStyle(color: AppColors.lavender),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _usernameController,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Username',
-                prefixIcon: Icon(Icons.person_outline),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [...previous, ?current],
+                ),
+                child: _role == LoginRole.student
+                    ? _studentForm()
+                    : const TeacherLoginForm(key: ValueKey('teacher-form')),
               ),
-            ),
-            const SizedBox(height: 20),
-            GradientButton(
-              onPressed: _submitting ? null : _submit,
-              child: const Text('Sign In'),
             ),
           ],
         ),
@@ -137,98 +160,6 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
             },
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Selector en píldora "Student / Teacher" del login.
-///
-/// "Student" es la pantalla actual; "Teacher" lleva a [onTeacher] (o, desde
-/// el login del profesor, "Student" lleva a [onStudent]).
-class RoleSelector extends StatelessWidget {
-  /// Crea el selector.
-  const RoleSelector({
-    super.key,
-    required this.teacherSelected,
-    this.onTeacher,
-    this.onStudent,
-  });
-
-  /// Si "Teacher" es la opción marcada.
-  final bool teacherSelected;
-
-  /// Se toca "Teacher".
-  final VoidCallback? onTeacher;
-
-  /// Se toca "Student".
-  final VoidCallback? onStudent;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget segment(
-      String label,
-      IconData icon,
-      bool selected,
-      VoidCallback? tap,
-    ) {
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: selected ? null : tap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              constraints: const BoxConstraints(minHeight: 48),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                gradient: selected
-                    ? const LinearGradient(
-                        colors: [AppColors.accent, AppColors.magenta],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 20, color: AppColors.textPrimary),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontFamily: 'Fredoka',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.input,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Row(
-        children: [
-          segment(
-            'Student',
-            Icons.school_outlined,
-            !teacherSelected,
-            onStudent,
-          ),
-          segment('Teacher', Icons.badge_outlined, teacherSelected, onTeacher),
-        ],
       ),
     );
   }

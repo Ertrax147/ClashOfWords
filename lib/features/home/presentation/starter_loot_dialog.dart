@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../deck_builder/domain/saved_deck.dart';
@@ -33,60 +34,77 @@ class StarterLootDialog extends ConsumerStatefulWidget {
 class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
   bool _opened = false;
 
+  /// Cartas del mazo inicial: las copias más el Initial Effect.
+  int get _cardCount =>
+      widget.deck.copies.values.fold(0, (a, b) => a + b) +
+      (widget.deck.initialEffectId == null ? 0 : 1);
+
   @override
   Widget build(BuildContext context) {
-    return ShopDialogFrame(
-      icon: Icons.card_giftcard,
-      iconColor: AppColors.gift,
-      title: 'Starter Loot',
-      maxWidth: 720,
-      child: _opened ? _cards(context) : _chest(context),
-    );
-  }
-
-  Widget _chest(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Open the chest to get your first cards.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.lavender),
-        ),
-        const SizedBox(height: 16),
-        // Cofre provisional, hasta tener la ilustración.
-        Center(
-          child: Container(
-            width: 140,
-            height: 120,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.primaryStart, AppColors.primaryEnd],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primaryEnd.withValues(alpha: 0.5),
-                  blurRadius: 24,
+    if (_opened) {
+      return ShopDialogFrame(
+        icon: Icons.card_giftcard,
+        iconColor: AppColors.gift,
+        title: 'Starter Loot',
+        maxWidth: 720,
+        child: _cards(context),
+      );
+    }
+    // Primer paso: una tarjeta angosta con el cofre.
+    final theme = Theme.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: AppPanel(
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppColors.gift.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.card_giftcard,
+                      size: 34,
+                      color: AppColors.gift,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Starter Loot',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Open the chest to get your first cards.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _LootPack(count: _cardCount),
+                const SizedBox(height: 24),
+                GradientButton(
+                  onPressed: () => setState(() => _opened = true),
+                  child: const Text('Open Chest'),
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.inventory_2,
-              size: 64,
-              color: AppColors.onPrimary,
-            ),
           ),
         ),
-        const SizedBox(height: 20),
-        GradientButton(
-          onPressed: () => setState(() => _opened = true),
-          child: const Text('Open Chest'),
-        ),
-      ],
+      ),
     );
   }
 
@@ -141,6 +159,66 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
           child: const Text('Understood'),
         ),
       ],
+    );
+  }
+}
+
+/// Mini panel con el sobre provisional y cuántas cartas trae.
+class _LootPack extends StatelessWidget {
+  const _LootPack({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.input,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.panelBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 72,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.accent, AppColors.magenta],
+              ),
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.accent.withValues(alpha: 0.5),
+                  blurRadius: 14,
+                ),
+              ],
+            ),
+            child: const Icon(Icons.style, color: AppColors.textPrimary),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Starter pack',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  '$count Cards',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(color: AppColors.orange),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

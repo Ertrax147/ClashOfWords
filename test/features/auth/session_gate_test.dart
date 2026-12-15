@@ -48,6 +48,26 @@ void main() {
     expect(find.text('Sign In'), findsOne);
   });
 
+  testWidgets('the Teacher tab swaps the form inside the same card', (
+    tester,
+  ) async {
+    await pump(tester, containerWith(null));
+
+    await tester.tap(find.text('Teacher'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Sign In'), findsNothing);
+
+    await tester.tap(find.text('Student'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Email'), findsNothing);
+  });
+
   testWidgets("shows the student's menu for a student session", (tester) async {
     await pump(
       tester,

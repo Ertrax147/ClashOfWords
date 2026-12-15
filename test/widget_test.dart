@@ -41,6 +41,7 @@ void main() {
 
     // La primera vez aparece "Starter Loot" con el mazo inicial (RF-11).
     expect(find.text('Starter Loot'), findsOneWidget);
+    expect(find.text('22 Cards'), findsOneWidget);
     await tester.tap(find.text('Open Chest'));
     await tester.pump();
     expect(find.text('Understood'), findsOneWidget);

@@ -79,7 +79,10 @@ class _HandFanState extends State<HandFan> {
       builder: (context, constraints) {
         final cards = widget.cards;
         final count = cards.length;
-        final width = constraints.maxWidth;
+        // Se deja un margen a cada lado para lo que asoman las cartas
+        // giradas de los extremos.
+        final margin = count < 2 ? 0.0 : widget.cardHeight * 0.08;
+        final width = constraints.maxWidth - 2 * margin;
         // Si las cartas no caben dejando ver [minVisible] de cada una, se
         // achican.
         final fitWidth = count < 2
@@ -94,7 +97,7 @@ class _HandFanState extends State<HandFan> {
             ? 0.0
             : min(cardWidth * 0.62, (width - cardWidth) / (count - 1));
         final total = cardWidth + step * (count - 1);
-        final left0 = max(0.0, (width - total) / 2);
+        final left0 = margin + max(0.0, (width - total) / 2);
         final lift = height * HandFan.liftFactor;
         final mid = (count - 1) / 2;
         // Los extremos del abanico se giran y bajan un poco.
@@ -153,7 +156,7 @@ class _HandFanState extends State<HandFan> {
             if (widget.hoverLift && cards[i].id == _hovered) i,
         ];
         return SizedBox(
-          width: width,
+          width: constraints.maxWidth,
           height: HandFan.heightFor(height),
           child: Stack(
             clipBehavior: Clip.none,

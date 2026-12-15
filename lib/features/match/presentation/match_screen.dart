@@ -48,6 +48,7 @@ class MatchScreen extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final cardHeight = _cardHeightFor(constraints);
+                    final panelWidth = _panelWidthFor(constraints, cardHeight);
                     return Row(
                       children: [
                         _TrophyColumn(view: view, cardHeight: cardHeight * 0.7),
@@ -65,7 +66,7 @@ class MatchScreen extends ConsumerWidget {
                           ),
                         ),
                         SizedBox(
-                          width: _sidePanelWidth,
+                          width: panelWidth,
                           child: _SidePanel(view: view, cardHeight: cardHeight),
                         ),
                       ],
@@ -123,14 +124,29 @@ class MatchScreen extends ConsumerWidget {
   static const _gap = 8.0;
   static const _sidePanelWidth = 340.0;
 
+  /// El panel derecho crece hasta este ancho si a la mesa le sobra espacio
+  /// a lo ancho, para que la mano se vea más grande.
+  static const _maxSidePanelWidth = 480.0;
+
   /// Altura de las cartas de la mesa: la mayor que cabe a lo alto (4 filas)
   /// y a lo ancho (Trophy Stacks, 3 columnas de cartas y los valores de la
   /// Creature).
   static double _cardHeightFor(BoxConstraints constraints) {
     final byHeight = (constraints.maxHeight - _middleStrip - 5 * _gap) / 4;
-    // Ancho necesario ≈ 3,2 alturas de carta + 260 px fijos.
-    final byWidth = (constraints.maxWidth - _sidePanelWidth - 260) / 3.2;
+    final byWidth =
+        (constraints.maxWidth - _sidePanelWidth - _boardFixedWidth) / 3.2;
     return [byHeight, byWidth].reduce((a, b) => a < b ? a : b).clamp(60, 240);
+  }
+
+  /// Ancho fijo de la mesa y los Trophy Stacks, aparte de las cartas: el
+  /// ancho necesario es ≈ 3,2 alturas de carta más esto.
+  static const _boardFixedWidth = 260.0;
+
+  /// Ancho del panel derecho: el mínimo, más lo que le sobra a la mesa con
+  /// cartas de altura [cardHeight], hasta [_maxSidePanelWidth].
+  static double _panelWidthFor(BoxConstraints constraints, double cardHeight) {
+    final spare = constraints.maxWidth - 3.2 * cardHeight - _boardFixedWidth;
+    return spare.clamp(_sidePanelWidth, _maxSidePanelWidth);
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../home/presentation/student_home_screen.dart';
+import '../../teacher/presentation/teacher_home_screen.dart';
 import '../auth_providers.dart';
 import '../domain/app_user.dart';
 import 'student_login_screen.dart';
@@ -24,40 +25,8 @@ class SessionGate extends ConsumerWidget {
       data: (user) => switch (user) {
         null => const StudentLoginScreen(),
         Student() => const StudentHomeScreen(),
-        Teacher(:final displayName) => _TeacherPanelPlaceholder(
-          displayName: displayName,
-        ),
+        Teacher() => const TeacherHomeScreen(),
       },
-    );
-  }
-}
-
-/// Panel del profesor: todavía no existe, solo confirma la sesión (RF-01).
-class _TeacherPanelPlaceholder extends ConsumerWidget {
-  const _TeacherPanelPlaceholder({required this.displayName});
-
-  final String displayName;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Teacher panel')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Welcome, $displayName.'),
-            const SizedBox(height: 8),
-            const Text('The teacher panel is not built yet.'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: const Text('Sign out'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

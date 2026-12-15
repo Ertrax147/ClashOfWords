@@ -1,13 +1,14 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
+import '../../collection/collection_providers.dart';
+import '../../collection/domain/collection.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../deck_providers.dart';
+import '../domain/collection_limit.dart';
 import '../domain/saved_deck.dart';
 import 'deck_builder_controller.dart';
 
@@ -102,8 +103,18 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       );
   }
 
-  /// Agrega [card] al mazo, o explica por qué no se puede.
-  void _add(GameCard card) {
+  /// Agrega [card] al mazo si está en la [collection], o explica por qué no
+  /// se puede (RF-03, CU-05).
+  void _add(GameCard card, Collection collection) {
+    final limit = explainCollectionLimit(
+      card,
+      ref.read(deckBuilderProvider),
+      collection,
+    );
+    if (limit != null) {
+      _showMessage(limit);
+      return;
+    }
     final reason = ref.read(deckBuilderProvider.notifier).add(card);
     if (reason != null) _showMessage(reason);
   }
@@ -149,6 +160,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       if (_nameController.text != deck.name) _nameController.text = deck.name;
     });
     final catalogState = ref.watch(catalogProvider);
+    final collectionState = ref.watch(collectionProvider);
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
     final loaded = catalogState.value;
 
@@ -172,17 +184,26 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
             style: const TextStyle(color: Colors.redAccent),
           ),
         ),
-        data: (catalog) => Row(
-          children: [
-            Expanded(child: _buildCatalogPanel(catalog, compact)),
-            _buildDeckPanel(catalog, compact),
-          ],
+        data: (catalog) => collectionState.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Text(
+              'Could not load your collection: $error',
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ),
+          data: (collection) => Row(
+            children: [
+              Expanded(child: _buildCatalogPanel(catalog, collection, compact)),
+              _buildDeckPanel(catalog, collection, compact),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// Botones del mazo: Mis mazos, Nuevo, Mazo inicial y Guardar.
+  /// Botones del mazo: Mis mazos, Nuevo y Guardar.
   List<Widget> _deckButtons(CardCatalog catalog, {required bool compact}) {
     final deck = ref.watch(deckBuilderProvider);
     final notifier = ref.read(deckBuilderProvider.notifier);
@@ -201,11 +222,6 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
         icon: const Icon(Icons.note_add_outlined),
         onPressed: notifier.clear,
       ),
-      IconButton(
-        tooltip: 'Starter deck',
-        icon: const Icon(Icons.auto_awesome),
-        onPressed: () => notifier.loadStarter(catalog, Random()),
-      ),
       if (!compact) const Spacer(),
       FilledButton.icon(
         icon: const Icon(Icons.save),
@@ -215,17 +231,24 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     ];
   }
 
-  Widget _buildCatalogPanel(CardCatalog catalog, bool compact) {
+  Widget _buildCatalogPanel(
+    CardCatalog catalog,
+    Collection collection,
+    bool compact,
+  ) {
     final deck = ref.watch(deckBuilderProvider);
+    final owned = catalog.cards.where(
+      (card) => collection.copiesOf(card.id) > 0,
+    );
     final classes = {
-      for (final card in catalog.cards)
+      for (final card in owned)
         ...switch (card) {
           Creature(:final cardClass) => [cardClass],
           Item(:final classes) => classes,
           _ => const <CardClass>[],
         },
     }.toList()..sort((a, b) => a.name.compareTo(b.name));
-    final cards = catalog.cards.where(_passesFilters).toList();
+    final cards = owned.where(_passesFilters).toList();
 
     final filters = <Widget>[
       ChoiceChip(
@@ -322,7 +345,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
                       card: card,
                       catalog: catalog,
                       count: count,
-                      onAdd: () => _add(card),
+                      onAdd: () => _add(card, collection),
                     );
                   },
                 ),
@@ -331,7 +354,11 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     );
   }
 
-  Widget _buildDeckPanel(CardCatalog catalog, bool compact) {
+  Widget _buildDeckPanel(
+    CardCatalog catalog,
+    Collection collection,
+    bool compact,
+  ) {
     final deck = ref.watch(deckBuilderProvider);
     final notifier = ref.read(deckBuilderProvider.notifier);
     final issues = deck.issuesIn(catalog);
@@ -366,7 +393,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
         _DeckRow(
           card: entry.card,
           copies: entry.copies,
-          onAdd: () => _add(entry.card),
+          onAdd: () => _add(entry.card, collection),
           onRemove: () => notifier.remove(entry.card),
         ),
     ];

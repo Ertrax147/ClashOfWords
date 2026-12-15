@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/presentation/catalog_screen.dart';
+import '../../collection/collection_providers.dart';
+import '../../collection/presentation/collection_screen.dart';
 import '../../deck_builder/presentation/deck_builder_screen.dart';
 import '../../demo/presentation/demo_setup_screen.dart';
 import '../../history/presentation/history_screen.dart';
@@ -25,6 +27,9 @@ class StudentHomeScreen extends ConsumerWidget {
       _ => '',
     };
     final coins = ref.watch(profileProvider).value?.coins;
+    // Entrega el mazo inicial la primera vez que el estudiante entra, antes
+    // de mostrarle el menú (RF-11).
+    final starterDeckReady = ref.watch(starterDeckGrantProvider);
 
     void open(Widget screen) => Navigator.of(
       context,
@@ -39,7 +44,7 @@ class StudentHomeScreen extends ConsumerWidget {
       _MenuItem(
         icon: Icons.collections_outlined,
         label: 'Collection',
-        onTap: () => open(const ComingSoonScreen(title: 'Collection')),
+        onTap: () => open(const CollectionScreen()),
       ),
       _MenuItem(
         icon: Icons.style_outlined,
@@ -95,14 +100,23 @@ class StudentHomeScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 16,
-              runSpacing: 16,
-              children: [for (final item in items) _MenuCard(item: item)],
+        child: starterDeckReady.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Text(
+              'Could not set up your account: $error',
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ),
+          data: (_) => Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 16,
+                runSpacing: 16,
+                children: [for (final item in items) _MenuCard(item: item)],
+              ),
             ),
           ),
         ),

@@ -1,0 +1,51 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../auth/auth_providers.dart';
+import '../auth/domain/app_user.dart';
+import '../catalog/catalog_providers.dart';
+import '../deck_builder/deck_providers.dart';
+import '../profile/profile_providers.dart';
+import 'data/local_collection_repository.dart';
+import 'domain/collection.dart';
+import 'domain/collection_repository.dart';
+import 'domain/grant_starter_deck.dart';
+
+/// Repositorio de la colección del estudiante con la sesión activa. Los
+/// tests pueden reemplazarlo.
+final collectionRepositoryProvider = FutureProvider<CollectionRepository>((
+  ref,
+) async {
+  final catalog = await ref.watch(catalogProvider.future);
+  final user = ref.watch(sessionProvider).value;
+  final username = switch (user) {
+    Student(:final username) => username,
+    _ => '',
+  };
+  return LocalCollectionRepository(username: username, catalog: catalog);
+});
+
+/// Colección del estudiante, para mostrarla en la interfaz (CU-10).
+final collectionProvider = FutureProvider.autoDispose<Collection>((
+  ref,
+) async {
+  final repository = await ref.watch(collectionRepositoryProvider.future);
+  return repository.load();
+});
+
+/// Entrega el mazo inicial la primera vez que el estudiante entra (RF-11).
+/// Se vuelve a leer con `ref.invalidate` después de entregarlo, para que la
+/// colección, los mazos y el perfil se actualicen.
+final starterDeckGrantProvider = FutureProvider.autoDispose<void>((
+  ref,
+) async {
+  final collection = await ref.watch(collectionRepositoryProvider.future);
+  await grantStarterDeckOnce(
+    profiles: ref.watch(profileRepositoryProvider),
+    collection: collection,
+    decks: ref.watch(deckRepositoryProvider),
+  );
+  ref.invalidate(collectionProvider);
+  ref.invalidate(savedDecksProvider);
+  ref.invalidate(activeDeckIdProvider);
+  ref.invalidate(profileProvider);
+});

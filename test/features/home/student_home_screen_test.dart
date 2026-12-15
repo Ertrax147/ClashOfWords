@@ -6,6 +6,8 @@ import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
+import 'package:clash_of_words/features/collection/collection_providers.dart';
+import 'package:clash_of_words/features/collection/domain/collection.dart';
 import 'package:clash_of_words/features/deck_builder/deck_providers.dart';
 import 'package:clash_of_words/features/deck_builder/domain/saved_deck.dart';
 import 'package:clash_of_words/features/history/history_providers.dart';
@@ -55,6 +57,9 @@ void main() {
         profileProvider.overrideWith(
           (ref) => Stream.value(PlayerProfile(username: 'ana', coins: coins)),
         ),
+        collectionProvider.overrideWith((ref) => const Collection()),
+        // El mazo inicial ya se entregó en este contenedor de pruebas.
+        starterDeckGrantProvider.overrideWith((ref) async {}),
         matchHistoryRepositoryProvider.overrideWithValue(
           FakeMatchHistoryRepository(),
         ),
@@ -155,6 +160,15 @@ void main() {
     expect(find.text('Demo mode'), findsOneWidget);
   });
 
+  testWidgets('Collection opens the collection screen', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Collection'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Collection'), findsOneWidget);
+  });
+
   testWidgets('History opens the match history (CU-13)', (tester) async {
     await pumpMenu(tester);
 
@@ -166,7 +180,7 @@ void main() {
     expect(find.text('Coming soon'), findsNothing);
   });
 
-  for (final label in ['Collection', 'Shop']) {
+  for (final label in ['Shop']) {
     testWidgets('$label shows Coming soon', (tester) async {
       await pumpMenu(tester);
 

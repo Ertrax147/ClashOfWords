@@ -40,6 +40,19 @@ class SharedPrefsProfileRepository implements ProfileRepository {
     await prefs.setString(_key, jsonEncode(_toJson(profile)));
   }
 
+  @override
+  Future<PlayerProfile> adjustCoins(int delta) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await load();
+    final coins = current.coins + delta;
+    if (coins < 0) {
+      throw StateError('The balance cannot go below zero');
+    }
+    final updated = current.copyWith(coins: coins);
+    await prefs.setString(_key, jsonEncode(_toJson(updated)));
+    return updated;
+  }
+
   Future<PlayerProfile> _createDefault(SharedPreferences prefs) async {
     final profile = PlayerProfile(username: username);
     await prefs.setString(_key, jsonEncode(_toJson(profile)));

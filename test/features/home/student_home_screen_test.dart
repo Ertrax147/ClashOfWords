@@ -180,14 +180,28 @@ void main() {
     expect(find.text('Coming soon'), findsNothing);
   });
 
-  for (final label in ['Shop']) {
-    testWidgets('$label shows Coming soon', (tester) async {
-      await pumpMenu(tester);
+  testWidgets('Shop opens the shop window (CU-11)', (tester) async {
+    await pumpMenu(tester);
 
-      await tester.tap(find.text(label));
-      await pumpUntil(tester, find.text('Coming soon'));
+    await tester.tap(find.text('Shop'));
+    await pumpUntil(tester, find.text('Vocabulary Card Shop'));
 
-      expect(find.text('Coming soon'), findsOneWidget);
-    });
-  }
+    expect(find.text('Buy Pack for 50 Coins'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
+  });
+
+  testWidgets('the bag icon opens the shop and the gift icon the code '
+      'redemption (CU-11, CU-12)', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.byIcon(Icons.shopping_bag_outlined));
+    await pumpUntil(tester, find.text('Vocabulary Card Shop'));
+    expect(find.text('Vocabulary Card Shop'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.card_giftcard));
+    await pumpUntil(tester, find.text('Redeem Reward Code'));
+    expect(find.text('Redeem Reward Code'), findsOneWidget);
+  });
 }

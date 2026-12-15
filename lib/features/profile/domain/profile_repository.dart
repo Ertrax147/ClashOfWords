@@ -12,4 +12,9 @@ abstract interface class ProfileRepository {
 
   /// Marca que ya se le entregó el mazo inicial (RF-11), para no repetirlo.
   Future<void> markStarterDeckGranted();
+
+  /// Suma [delta] al saldo de coins (negativo para gastar) y devuelve el
+  /// perfil actualizado. Lanza un [StateError] si el saldo quedaría bajo
+  /// cero.
+  Future<PlayerProfile> adjustCoins(int delta);
 }

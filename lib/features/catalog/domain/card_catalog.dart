@@ -2,14 +2,23 @@ import 'package:game_engine/game_engine.dart';
 
 /// Carta del catálogo junto con su imagen.
 class CatalogEntry {
-  /// Crea una entrada con la [card] y la ruta de su [imageAsset].
-  const CatalogEntry({required this.card, required this.imageAsset});
+  /// Crea una entrada con la [card] y la ruta de su [imageAsset]. Por
+  /// defecto la carta está [active].
+  const CatalogEntry({
+    required this.card,
+    required this.imageAsset,
+    this.active = true,
+  });
 
   /// Carta tal como la entiende el motor del juego.
   final GameCard card;
 
   /// Ruta de la imagen de la carta dentro de los assets de la app.
   final String imageAsset;
+
+  /// Si la carta está activa: solo las activas salen en los sobres (RF-12).
+  /// El profesor puede desactivar una carta desde el panel.
+  final bool active;
 }
 
 /// Catálogo de cartas disponible en la app (RF-02).
@@ -35,6 +44,12 @@ class CardCatalog {
 
   /// Las cartas, sin sus imágenes.
   List<GameCard> get cards => [for (final entry in entries) entry.card];
+
+  /// Las cartas activas, sin sus imágenes (RF-12).
+  List<GameCard> get activeCards => [
+    for (final entry in entries)
+      if (entry.active) entry.card,
+  ];
 
   /// Las cartas de tipo [T], por ejemplo `cardsOf<Creature>()`.
   List<T> cardsOf<T extends GameCard>() => cards.whereType<T>().toList();

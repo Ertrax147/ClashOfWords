@@ -9,10 +9,13 @@ import 'match_zones.dart';
 import 'widgets/ability_dialogs.dart';
 import 'widgets/card_piles.dart';
 import 'widgets/card_view.dart';
+import 'widgets/clash_result_banner.dart';
 import 'widgets/commitment_overlay.dart';
 import 'widgets/event_overlay.dart';
+import 'widgets/hand_fan.dart';
 import 'widgets/match_log_panel.dart';
 import 'widgets/move_layer.dart';
+import 'widgets/player_colors.dart';
 import 'widgets/wood_background.dart';
 import 'widgets/zone_keys.dart';
 
@@ -45,6 +48,7 @@ class MatchScreen extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final cardHeight = _cardHeightFor(constraints);
+                    final panelWidth = _panelWidthFor(constraints, cardHeight);
                     return Row(
                       children: [
                         _TrophyColumn(view: view, cardHeight: cardHeight * 0.7),
@@ -62,7 +66,7 @@ class MatchScreen extends ConsumerWidget {
                           ),
                         ),
                         SizedBox(
-                          width: _sidePanelWidth,
+                          width: panelWidth,
                           child: _SidePanel(view: view, cardHeight: cardHeight),
                         ),
                       ],
@@ -116,18 +120,33 @@ class MatchScreen extends ConsumerWidget {
     );
   }
 
-  static const _middleStrip = 40.0;
+  static const _middleStrip = 56.0;
   static const _gap = 8.0;
   static const _sidePanelWidth = 340.0;
+
+  /// El panel derecho crece hasta este ancho si a la mesa le sobra espacio
+  /// a lo ancho, para que la mano se vea más grande.
+  static const _maxSidePanelWidth = 480.0;
 
   /// Altura de las cartas de la mesa: la mayor que cabe a lo alto (4 filas)
   /// y a lo ancho (Trophy Stacks, 3 columnas de cartas y los valores de la
   /// Creature).
   static double _cardHeightFor(BoxConstraints constraints) {
     final byHeight = (constraints.maxHeight - _middleStrip - 5 * _gap) / 4;
-    // Ancho necesario ≈ 3,2 alturas de carta + 260 px fijos.
-    final byWidth = (constraints.maxWidth - _sidePanelWidth - 260) / 3.2;
+    final byWidth =
+        (constraints.maxWidth - _sidePanelWidth - _boardFixedWidth) / 3.2;
     return [byHeight, byWidth].reduce((a, b) => a < b ? a : b).clamp(60, 240);
+  }
+
+  /// Ancho fijo de la mesa y los Trophy Stacks, aparte de las cartas: el
+  /// ancho necesario es ≈ 3,2 alturas de carta más esto.
+  static const _boardFixedWidth = 260.0;
+
+  /// Ancho del panel derecho: el mínimo, más lo que le sobra a la mesa con
+  /// cartas de altura [cardHeight], hasta [_maxSidePanelWidth].
+  static double _panelWidthFor(BoxConstraints constraints, double cardHeight) {
+    final spare = constraints.maxWidth - 3.2 * cardHeight - _boardFixedWidth;
+    return spare.clamp(_sidePanelWidth, _maxSidePanelWidth);
   }
 }
 
@@ -151,6 +170,9 @@ const _textColor = Colors.white;
 const _mutedColor = Colors.white70;
 const _shadow = [Shadow(blurRadius: 4, color: Colors.black)];
 
+/// Color de los espacios vacíos de [player]: el suyo, más tenue.
+Color _slotColor(Player player) => playerColor(player).withValues(alpha: 0.6);
+
 /// Columna izquierda: el Trophy Stack del rival arriba y el del estudiante
 /// abajo.
 class _TrophyColumn extends StatelessWidget {
@@ -173,6 +195,7 @@ class _TrophyColumn extends StatelessWidget {
               cards: _shown(view, view.match.area(systemPlayer).trophyStack),
               catalog: view.catalog,
               cardHeight: cardHeight,
+              color: systemColor,
             ),
           ),
           ZoneMarker(
@@ -183,6 +206,7 @@ class _TrophyColumn extends StatelessWidget {
               catalog: view.catalog,
               cardHeight: cardHeight,
               titleOnTop: true,
+              color: humanColor,
             ),
           ),
         ],
@@ -215,7 +239,11 @@ class _Board extends StatelessWidget {
         _innerRow(systemPlayer),
         SizedBox(
           height: middleStrip,
-          child: Center(child: _middleText()),
+          width: _boardWidth,
+          // Un texto largo se achica en vez de ensanchar la mesa.
+          child: Center(
+            child: FittedBox(fit: BoxFit.scaleDown, child: _middleText()),
+          ),
         ),
         _innerRow(humanPlayer),
         SizedBox(height: gap),
@@ -240,6 +268,7 @@ class _Board extends StatelessWidget {
               cards: _shown(view, area.discardStack),
               catalog: view.catalog,
               height: cardHeight,
+              color: playerColor(player),
             ),
           ),
         ),
@@ -249,6 +278,7 @@ class _Board extends StatelessWidget {
             child: DeckPile(
               count: area.deck.length + view.pendingFromDeck(player),
               height: cardHeight,
+              color: playerColor(player),
             ),
           ),
         ),
@@ -292,7 +322,12 @@ class _Board extends StatelessWidget {
             child: effects.isEmpty
                 ? Align(
                     alignment: Alignment.centerLeft,
-                    child: EmptyCardSlot(height: cardHeight, label: 'Effects'),
+                    child: EmptyCardSlot(
+                      height: cardHeight,
+                      label: 'Effects',
+                      icon: Icons.auto_awesome_outlined,
+                      color: _slotColor(player),
+                    ),
                   )
                 : ListView(
                     scrollDirection: Axis.horizontal,
@@ -326,6 +361,9 @@ class _Board extends StatelessWidget {
 
   double get _creatureSlotWidth => _cardWidth + 170;
 
+  /// Ancho de una fila de la mesa: 2 celdas, la Creature y su separación.
+  double get _boardWidth => 2 * (_cardWidth + 16) + _creatureSlotWidth;
+
   Widget _cell(Widget child) => Padding(
     padding: const EdgeInsets.only(right: 16),
     child: SizedBox(
@@ -339,25 +377,34 @@ class _Board extends StatelessWidget {
     final tied = Player.values
         .map((player) => match.area(player).tiedCards.length)
         .reduce((a, b) => a + b);
-    // El resultado del Clash anterior se ve hasta que se revela el siguiente:
-    // una vez que empieza un Clash nuevo ya no corresponde.
-    final showResult = match.phase == MatchPhase.reveal;
-    // Mientras las cartas viajan, el resultado lo muestra la animación. Al
-    // terminar la partida se explica por qué terminó.
+    final result = view.lastResult;
+    // El resultado del Clash se ve aquí una sola vez: desde que las cartas
+    // empiezan a viajar a sus pilas hasta que se revela el Clash siguiente.
+    // Si quedó un Tie pendiente, al llegar las cartas se explica eso.
+    final showResult = view.animating
+        ? match.phase == MatchPhase.reveal || match.phase == MatchPhase.finished
+        : match.phase == MatchPhase.reveal && !match.hasPendingTie;
+    if (result != null && showResult) {
+      return ClashResultBanner(
+        // Una llave por Clash, para que la animación se repita aunque el
+        // resultado sea igual al anterior.
+        key: ValueKey(view.log.where(isClashHeader).length),
+        result: result,
+      );
+    }
+    // Al terminar la partida se explica por qué terminó.
     final text = view.animating
         ? ''
         : match.phase == MatchPhase.finished
         ? endReasonText(match)
         : match.hasPendingTie
         ? 'Tie pending: $tied cards wait for the next Clash'
-        : view.lastResult == null || !showResult
-        ? ''
-        : describe(view.lastResult!);
+        : '';
     return Text(
       text,
       style: const TextStyle(
         color: Colors.amberAccent,
-        fontSize: 18,
+        fontSize: 20,
         fontWeight: FontWeight.bold,
         shadows: _shadow,
       ),
@@ -409,7 +456,12 @@ class _CreatureSlot extends StatelessWidget {
             child: inPlay == null && tied.isNotEmpty
                 ? _TiedPile(cards: tied, catalog: view.catalog, height: height)
                 : inPlay == null
-                ? EmptyCardSlot(height: height, label: 'Creature')
+                ? EmptyCardSlot(
+                    height: height,
+                    label: 'Creature',
+                    icon: Icons.pets_outlined,
+                    color: _slotColor(player),
+                  )
                 : SizedBox(
                     height: height,
                     width: height * cardAspectRatio + peek * items.length,
@@ -433,6 +485,7 @@ class _CreatureSlot extends StatelessWidget {
                             card: inPlay.creature.card,
                             catalog: view.catalog,
                             height: height,
+                            borderColor: playerColor(player),
                           ),
                         ),
                       ],
@@ -448,8 +501,8 @@ class _CreatureSlot extends StatelessWidget {
                 children: [
                   Text(
                     'Power ${stats.power}',
-                    style: const TextStyle(
-                      color: _textColor,
+                    style: TextStyle(
+                      color: playerColor(player),
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
                       shadows: _shadow,
@@ -555,21 +608,36 @@ class _TiedPile extends StatelessWidget {
   }
 }
 
-/// Panel derecho: Hand del rival, botón de la acción siguiente, registro y
-/// Hand del estudiante.
-class _SidePanel extends ConsumerWidget {
+/// Panel derecho: Hand del rival, botón de la acción siguiente, botón del
+/// registro y Hand del estudiante.
+///
+/// El espacio libre entre los botones y la Hand del estudiante se usa
+/// según el registro: cerrado, se lo lleva la Hand, que crece; abierto, lo
+/// ocupa el registro y la Hand vuelve a su tamaño normal.
+class _SidePanel extends ConsumerStatefulWidget {
   const _SidePanel({required this.view, required this.cardHeight});
 
   final MatchViewState view;
   final double cardHeight;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SidePanel> createState() => _SidePanelState();
+}
+
+class _SidePanelState extends ConsumerState<_SidePanel> {
+  /// Si el registro completo está abierto.
+  bool _logOpen = false;
+
+  MatchViewState get view => widget.view;
+
+  @override
+  Widget build(BuildContext context) {
     final controller = ref.read(matchControllerProvider.notifier);
     final match = view.match;
     final canPlay = match.phase == MatchPhase.play;
-    // En un teléfono (pantalla baja) todo se achica para que el registro de
-    // la partida tenga espacio.
+    final cardHeight = widget.cardHeight;
+    // En un teléfono (pantalla baja) todo se achica para que la mano y el
+    // registro tengan espacio.
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
 
     final (
@@ -602,27 +670,28 @@ class _SidePanel extends ConsumerWidget {
       ),
     };
 
+    // Altura normal de las cartas de la mano del estudiante; con el
+    // registro cerrado crece hasta [_bigHand] veces si hay espacio.
+    final handHeight = cardHeight * (compact ? 0.75 : 0.9);
+    final hand = _playerHand(
+      title: canPlay ? 'Your hand: tap a card to play it' : 'Your hand',
+      interactive: canPlay,
+    );
+
     return Container(
       color: Colors.black38,
       padding: EdgeInsets.all(compact ? 8 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _handRow(
-            context,
-            ref,
-            title: "Opponent's hand",
-            player: systemPlayer,
-            height: cardHeight * (compact ? 0.4 : 0.55),
-            interactive: false,
-          ),
+          _opponentHand(height: cardHeight * (compact ? 0.4 : 0.55)),
           SizedBox(height: compact ? 4 : 8),
           // En pantallas bajas el botón ya dice qué hacer; solo se deja el texto
           // del final de la partida.
           if (!compact || match.phase == MatchPhase.finished) ...[
             Text(
               hint,
-              style: TextStyle(color: _textColor, fontSize: compact ? 13 : 15),
+              style: TextStyle(color: _textColor, fontSize: compact ? 14 : 15),
             ),
             SizedBox(height: compact ? 4 : 6),
           ],
@@ -646,79 +715,136 @@ class _SidePanel extends ConsumerWidget {
               child: const Text('Back to menu'),
             ),
           SizedBox(height: compact ? 4 : 8),
-          MatchLogPanel(messages: view.visibleLog, compact: compact),
-          // El registro colapsado deja espacio libre: se lo damos a la mano
-          // del estudiante, más abajo.
-          const Spacer(),
-          SizedBox(height: compact ? 4 : 8),
-          _handRow(
-            context,
-            ref,
-            title: canPlay ? 'Your hand: tap a card to play it' : 'Your hand',
-            player: humanPlayer,
-            height: cardHeight * (compact ? 0.75 : 0.9),
-            interactive: canPlay,
-          ),
+          if (_logOpen) ...[
+            Expanded(
+              child: MatchLogPanel(
+                messages: view.visibleLog,
+                open: true,
+                onToggle: _toggleLog,
+                compact: compact,
+              ),
+            ),
+            SizedBox(height: compact ? 4 : 8),
+            // En un teléfono casi no hay hueco: la mano se achica para que el
+            // registro abierto tenga espacio para varias líneas.
+            hand(compact ? handHeight * 0.6 : handHeight),
+          ] else ...[
+            MatchLogPanel(
+              messages: view.visibleLog,
+              open: false,
+              onToggle: _toggleLog,
+              compact: compact,
+            ),
+            SizedBox(height: compact ? 4 : 8),
+            // Con el registro cerrado, la mano usa el espacio libre y crece,
+            // abajo del panel.
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final room =
+                      (constraints.maxHeight - _handTitleHeight) /
+                      HandFan.heightFor(1);
+                  final height = room.clamp(
+                    handHeight * 0.6,
+                    handHeight * _bigHand,
+                  );
+                  // Si ni la mano mínima cabe, se recorta en vez de
+                  // salirse del panel.
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: hand(height),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
           if (!compact)
             const Text(
               'Long press any card to see it bigger.',
-              style: TextStyle(color: _mutedColor, fontSize: 12),
+              style: TextStyle(color: _mutedColor, fontSize: 14),
             ),
         ],
       ),
     );
   }
 
-  Widget _handRow(
-    BuildContext context,
-    WidgetRef ref, {
-    required String title,
-    required Player player,
-    required double height,
-    required bool interactive,
-  }) {
-    final match = view.match;
-    final hand = [
-      ..._shown(view, match.area(player).hand),
-      ...view.pendingInHand(player),
-    ];
+  /// Cuánto pueden crecer las cartas de la mano con el registro cerrado.
+  static const _bigHand = 1.35;
+
+  /// Alto del título de la mano y su separación, sin las cartas.
+  static const _handTitleHeight = 26.0;
+
+  void _toggleLog() => setState(() => _logOpen = !_logOpen);
+
+  List<MatchCard> _handOf(Player player) => [
+    ..._shown(view, view.match.area(player).hand),
+    ...view.pendingInHand(player),
+  ];
+
+  /// Hand del rival, chica y sin interacción.
+  Widget _opponentHand({required double height}) {
+    final hand = _handOf(systemPlayer);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '$title (${hand.length})',
-          style: const TextStyle(color: _mutedColor, fontSize: 13),
-        ),
+        _handTitle("Opponent's hand", systemPlayer, hand.length),
         const SizedBox(height: 4),
         ZoneMarker(
-          zone: Zone(player, ZoneKind.hand),
-          child: SizedBox(
-            height: height + 6,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(top: 3),
-              children: [
-                for (final card in hand)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: CardView(
-                      card: card.card,
-                      catalog: view.catalog,
-                      height: height,
-                      highlighted: interactive && _isPlayable(match, card),
-                      dimmed: interactive && !_isPlayable(match, card),
-                      onTap: interactive
-                          ? () => _play(context, ref, card)
-                          : null,
-                    ),
-                  ),
-              ],
-            ),
+          zone: const Zone(systemPlayer, ZoneKind.hand),
+          child: HandFan(
+            cards: hand,
+            catalog: view.catalog,
+            cardHeight: height,
           ),
         ),
       ],
     );
   }
+
+  /// Hand del estudiante en abanico, que se arma con la altura de carta
+  /// que se le dé.
+  Widget Function(double height) _playerHand({
+    required String title,
+    required bool interactive,
+  }) {
+    final match = view.match;
+    final hand = _handOf(humanPlayer);
+    return (height) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _handTitle(title, humanPlayer, hand.length),
+        const SizedBox(height: 4),
+        ZoneMarker(
+          zone: const Zone(humanPlayer, ZoneKind.hand),
+          child: HandFan(
+            cards: hand,
+            catalog: view.catalog,
+            cardHeight: height,
+            minCardHeight: height * 0.6,
+            hoverLift: true,
+            isHighlighted: interactive
+                ? (card) => _isPlayable(match, card)
+                : null,
+            isDimmed: interactive ? (card) => !_isPlayable(match, card) : null,
+            onTap: interactive ? (card) => _play(context, ref, card) : null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _handTitle(String title, Player player, int count) => Text(
+    '$title ($count)',
+    style: TextStyle(
+      color: playerColor(player),
+      fontSize: 14,
+      fontWeight: FontWeight.bold,
+    ),
+  );
 
   bool _isPlayable(GameMatch match, MatchCard card) => switch (card) {
     MatchCard<Item>() => match.checkEquipItem(humanPlayer, card) == null,

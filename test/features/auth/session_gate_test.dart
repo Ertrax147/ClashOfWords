@@ -48,9 +48,7 @@ void main() {
     expect(find.text('Enter'), findsOne);
   });
 
-  testWidgets("shows the student's menu for a student session", (
-    tester,
-  ) async {
+  testWidgets("shows the student's menu for a student session", (tester) async {
     await pump(
       tester,
       containerWith(const Student(id: '1', username: 'ana', courseId: '')),
@@ -59,9 +57,7 @@ void main() {
     expect(find.text('Sign out'), findsOne);
   });
 
-  testWidgets('shows the teacher panel for a teacher session', (
-    tester,
-  ) async {
+  testWidgets('shows the teacher panel for a teacher session', (tester) async {
     await pump(
       tester,
       containerWith(const Teacher(id: '1', displayName: 'Ms. Smith')),

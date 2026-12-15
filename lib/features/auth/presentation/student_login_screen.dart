@@ -11,8 +11,7 @@ class StudentLoginScreen extends ConsumerStatefulWidget {
   const StudentLoginScreen({super.key});
 
   @override
-  ConsumerState<StudentLoginScreen> createState() =>
-      _StudentLoginScreenState();
+  ConsumerState<StudentLoginScreen> createState() => _StudentLoginScreenState();
 }
 
 class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
@@ -49,10 +48,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
                 children: [
                   const Text(
                     'Clash of Words',
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 24),
                   const Text('Enter the username your teacher gave you.'),

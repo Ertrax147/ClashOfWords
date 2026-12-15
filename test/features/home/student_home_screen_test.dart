@@ -10,6 +10,7 @@ import 'package:clash_of_words/features/collection/collection_providers.dart';
 import 'package:clash_of_words/features/collection/domain/collection.dart';
 import 'package:clash_of_words/features/deck_builder/deck_providers.dart';
 import 'package:clash_of_words/features/deck_builder/domain/saved_deck.dart';
+import 'package:clash_of_words/features/history/history_providers.dart';
 import 'package:clash_of_words/features/match/presentation/match_controller.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
 import 'package:clash_of_words/features/profile/profile_providers.dart';
@@ -17,6 +18,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
+
+import '../history/fake_match_history_repository.dart';
 
 /// Sesión fija de estudiante, para no depender de `SharedPreferences`.
 class _FixedSession extends SessionController {
@@ -57,6 +60,9 @@ void main() {
         collectionProvider.overrideWith((ref) => const Collection()),
         // El mazo inicial ya se entregó en este contenedor de pruebas.
         starterDeckGrantProvider.overrideWith((ref) async {}),
+        matchHistoryRepositoryProvider.overrideWithValue(
+          FakeMatchHistoryRepository(),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -163,7 +169,18 @@ void main() {
     expect(find.text('Collection'), findsOneWidget);
   });
 
-  for (final label in ['Shop', 'History']) {
+  testWidgets('History opens the match history (CU-13)', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('History'));
+    await pumpUntil(tester, find.text('Cards obtained'));
+
+    expect(find.text('Matches'), findsOneWidget);
+    expect(find.text('Cards obtained'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
+  });
+
+  for (final label in ['Shop']) {
     testWidgets('$label shows Coming soon', (tester) async {
       await pumpMenu(tester);
 

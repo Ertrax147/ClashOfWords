@@ -24,11 +24,17 @@ void main() {
         child: const ClashOfWordsApp(),
       ),
     );
-    // Dos vueltas: una para que SessionGate muestre el menú del estudiante,
-    // y otra para que el catálogo (IO real) alcance a cargar.
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pumpAndSettle();
+    // Sin `pumpAndSettle`: mientras se entrega el mazo inicial (RF-11) el
+    // menú muestra un indicador de progreso que gira indefinidamente.
+    for (
+      var i = 0;
+      i < 50 && find.text('Play').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
 
     expect(find.text('ana'), findsOneWidget);
     expect(find.text('Play'), findsOneWidget);

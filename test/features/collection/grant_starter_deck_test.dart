@@ -1,0 +1,97 @@
+import 'dart:math';
+
+import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
+import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
+import 'package:clash_of_words/features/collection/data/local_collection_repository.dart';
+import 'package:clash_of_words/features/collection/domain/grant_starter_deck.dart';
+import 'package:clash_of_words/features/deck_builder/data/shared_prefs_deck_repository.dart';
+import 'package:clash_of_words/features/profile/data/shared_prefs_profile_repository.dart';
+import 'package:clash_of_words/features/profile/domain/player_profile.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:game_engine/game_engine.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late CardCatalog catalog;
+
+  setUpAll(() async {
+    catalog = await AssetCatalogRepository().loadCatalog();
+  });
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'grants a 22-card starter deck that passes validateDeck, as the active '
+    'deck, with the 100 coins already on the profile (RF-11)',
+    () async {
+      const profiles = SharedPrefsProfileRepository(username: 'ana');
+      final collection = LocalCollectionRepository(
+        username: 'ana',
+        catalog: catalog,
+        random: Random(1),
+      );
+      const decks = SharedPrefsDeckRepository();
+
+      await grantStarterDeckOnce(
+        profiles: profiles,
+        collection: collection,
+        decks: decks,
+      );
+
+      final activeId = await decks.loadActiveId();
+      expect(activeId, isNotNull);
+      final saved = (await decks.loadAll()).single;
+      expect(saved.id, activeId);
+      expect(saved.cardCount, starterCardsPerType * 3);
+      expect(saved.cardCount + 1, 22);
+      expect(
+        validateDeck(
+          cards: saved.cardsIn(catalog),
+          initialEffect: saved.initialEffectIn(catalog),
+        ),
+        isEmpty,
+      );
+
+      final profile = await profiles.load();
+      expect(profile.starterDeckGranted, isTrue);
+      expect(profile.coins, initialCoinsBalance);
+    },
+  );
+
+  test('grants the starter deck only once', () async {
+    const profiles = SharedPrefsProfileRepository(username: 'ana');
+    final collection = LocalCollectionRepository(
+      username: 'ana',
+      catalog: catalog,
+      random: Random(1),
+    );
+    const decks = SharedPrefsDeckRepository();
+
+    await grantStarterDeckOnce(
+      profiles: profiles,
+      collection: collection,
+      decks: decks,
+    );
+    final firstDeck = (await decks.loadAll()).single;
+    final copiesAfterFirstGrant = firstDeck.copies.values.fold(
+      0,
+      (sum, count) => sum + count,
+    );
+
+    await grantStarterDeckOnce(
+      profiles: profiles,
+      collection: collection,
+      decks: decks,
+    );
+
+    // Un segundo llamado no agrega un mazo nuevo ni repite las copias.
+    expect(await decks.loadAll(), hasLength(1));
+    final totalCopies = (await collection.load()).copies.values.fold(
+      0,
+      (sum, perOrigin) => sum + perOrigin.values.fold(0, (a, b) => a + b),
+    );
+    expect(totalCopies, copiesAfterFirstGrant + 1);
+  });
+}

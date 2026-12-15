@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth_providers.dart';
+import 'teacher_login_screen.dart';
 
 /// Login del estudiante: solo con un nombre de usuario, sin datos
 /// personales, recordado en la tablet (RF-01, RNF-05).
@@ -73,6 +74,18 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
                       minimumSize: const Size(48, 48),
                     ),
                     child: const Text('Enter'),
+                  ),
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TeacherLoginScreen(),
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    child: const Text("I'm a teacher"),
                   ),
                 ],
               ),

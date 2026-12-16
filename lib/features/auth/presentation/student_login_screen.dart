@@ -120,7 +120,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final card = ConstrainedBox(
+    final cardBody = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: AppPanel(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -170,6 +170,18 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
             ),
           ],
         ),
+      ),
+    );
+
+    // La tarjeta entra una sola vez: se funde y sube un poco (300 ms).
+    final card = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.of(context, AppMotion.enter),
+      curve: AppMotion.enterCurve,
+      child: cardBody,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 16), child: child),
       ),
     );
 

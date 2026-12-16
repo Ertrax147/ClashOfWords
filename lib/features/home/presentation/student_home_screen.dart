@@ -554,21 +554,7 @@ class _BigCard extends StatelessWidget {
       glow: glow ? AppColors.orange : AppColors.accent,
       radius: 14,
       idleGlow: glow ? 0.3 : 0.12,
-      child: glow
-          ? DecoratedBox(
-              // Brillo naranja suave y fijo, siempre visible.
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.orange.withValues(alpha: 0.25),
-                    blurRadius: 20,
-                  ),
-                ],
-              ),
-              child: card,
-            )
-          : card,
+      child: card,
     );
   }
 }

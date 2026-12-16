@@ -14,5 +14,12 @@ void showCardDetail(BuildContext context, GameCard card, CardCatalog catalog) {
     context,
     asset: catalog.imageOf(card),
     accent: accentOfCard(card),
+    speakText: card.name,
+    shiny: switch (card) {
+      Creature(:final rarity) => rarity.index >= Rarity.epic.index,
+      Item(:final rarity) => rarity.index >= Rarity.epic.index,
+      Effect(:final rarity) => rarity.index >= Rarity.epic.index,
+      InitialEffect() => true,
+    },
   );
 }

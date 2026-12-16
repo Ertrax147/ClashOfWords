@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_motion.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
 
 /// Piezas de "interfaz de juego" del panel del profesor: marcos biselados con
 /// filete dorado, brasas de fondo, tarjetas que se inclinan, cupones y una

@@ -3,11 +3,14 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../audio/card_speaker.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_motion.dart';
 import 'card_back.dart';
+import 'gradient_button.dart';
 
 /// Abre la carta de la imagen [asset] agrandada al centro, con el fondo
 /// borroso, como el visor de cartas de un juego: un clic la da vuelta para ver
@@ -19,6 +22,8 @@ Future<void> showCardViewer(
   BuildContext context, {
   required String asset,
   required Color accent,
+  String? speakText,
+  bool shiny = false,
 }) {
   final reduced = AppMotion.reduced(context);
   return showGeneralDialog<void>(
@@ -27,7 +32,12 @@ Future<void> showCardViewer(
     barrierLabel: 'Close card',
     barrierColor: Colors.black.withValues(alpha: 0.35),
     transitionDuration: reduced ? Duration.zero : AppMotion.enter,
-    pageBuilder: (_, _, _) => _CardInspector(asset: asset, accent: accent),
+    pageBuilder: (_, _, _) => _CardInspector(
+      asset: asset,
+      accent: accent,
+      speakText: speakText,
+      shiny: shiny,
+    ),
     transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -53,18 +63,39 @@ Future<void> showCardViewer(
   );
 }
 
-class _CardInspector extends StatefulWidget {
-  const _CardInspector({required this.asset, required this.accent});
+class _CardInspector extends ConsumerStatefulWidget {
+  const _CardInspector({
+    required this.asset,
+    required this.accent,
+    required this.speakText,
+    required this.shiny,
+  });
 
   final String asset;
   final Color accent;
 
+  /// Texto que lee el botón "Listen", o `null` si no hay botón.
+  final String? speakText;
+
+  /// Si lleva reflejo holográfico (cartas épicas y legendarias).
+  final bool shiny;
+
   @override
-  State<_CardInspector> createState() => _CardInspectorState();
+  ConsumerState<_CardInspector> createState() => _CardInspectorState();
 }
 
-class _CardInspectorState extends State<_CardInspector> {
+class _CardInspectorState extends ConsumerState<_CardInspector> {
   bool _flipped = false;
+  Offset _pointer = Offset.zero;
+
+  @override
+  void dispose() {
+    // Corta la lectura al cerrar el visor.
+    if (widget.speakText != null) {
+      ref.read(cardSpeakerProvider).stop();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +119,13 @@ class _CardInspectorState extends State<_CardInspector> {
                 onTap: () => setState(() => _flipped = !_flipped),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
+                  onHover: (event) => setState(
+                    () => _pointer = Offset(
+                      (event.localPosition.dx / width * 2 - 1).clamp(-1, 1),
+                      (event.localPosition.dy / height * 2 - 1).clamp(-1, 1),
+                    ),
+                  ),
+                  onExit: (_) => setState(() => _pointer = Offset.zero),
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: _flipped ? 1 : 0),
                     duration: AppMotion.of(
@@ -102,7 +140,8 @@ class _CardInspectorState extends State<_CardInspector> {
                         alignment: Alignment.center,
                         transform: Matrix4.identity()
                           ..setEntry(3, 2, 0.0012)
-                          ..rotateY(angle),
+                          ..rotateX(-_pointer.dy * 0.12 * (1 - value))
+                          ..rotateY(angle + _pointer.dx * 0.12 * (1 - value)),
                         child: SizedBox(
                           width: width,
                           height: height,
@@ -125,7 +164,11 @@ class _CardInspectorState extends State<_CardInspector> {
                                       accent: accent,
                                     ),
                                   )
-                                : _Front(asset: widget.asset, accent: accent),
+                                : _Front(
+                                    asset: widget.asset,
+                                    accent: accent,
+                                    sheen: widget.shiny ? _pointer : null,
+                                  ),
                           ),
                         ),
                       );
@@ -134,6 +177,22 @@ class _CardInspectorState extends State<_CardInspector> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              if (widget.speakText != null) ...[
+                GradientButton(
+                  expand: false,
+                  onPressed: () =>
+                      ref.read(cardSpeakerProvider).speak(widget.speakText!),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.volume_up_rounded),
+                      SizedBox(width: AppSpacing.sm),
+                      Text('Listen'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               Text(
                 'Click the card to flip it · Esc to close',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -150,7 +209,10 @@ class _CardInspectorState extends State<_CardInspector> {
 }
 
 class _Front extends StatelessWidget {
-  const _Front({required this.asset, required this.accent});
+  const _Front({required this.asset, required this.accent, this.sheen});
+
+  /// Posición del puntero para el reflejo holográfico; `null` si no lleva.
+  final Offset? sheen;
 
   /// Imagen de la cara: el arte de la carta o el dorso oficial.
   final String asset;
@@ -164,13 +226,42 @@ class _Front extends StatelessWidget {
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const ColoredBox(
-          color: AppColors.input,
-          child: Center(child: Icon(Icons.style_outlined, size: 64)),
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            asset,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const ColoredBox(
+              color: AppColors.input,
+              child: Center(child: Icon(Icons.style_outlined, size: 64)),
+            ),
+          ),
+          if (sheen != null)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  backgroundBlendMode: BlendMode.overlay,
+                  gradient: LinearGradient(
+                    begin: Alignment(-1 + sheen!.dx * 1.4, -1 + sheen!.dy * 1.4),
+                    end: Alignment(1 + sheen!.dx * 1.4, 1 + sheen!.dy * 1.4),
+                    tileMode: TileMode.mirror,
+                    stops: const [0, 0.25, 0.5, 0.75, 1],
+                    colors: [
+                      for (final c in const [
+                        Color(0xFFFF5EA8),
+                        Color(0xFFFFD35E),
+                        Color(0xFF5EFFA8),
+                        Color(0xFF5ED3FF),
+                        Color(0xFFA85EFF),
+                      ])
+                        c.withValues(alpha: 0.38),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     ),
   );

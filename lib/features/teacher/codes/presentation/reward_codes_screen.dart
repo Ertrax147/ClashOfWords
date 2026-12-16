@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
-import '../../presentation/widgets/game_ui.dart';
+import '../../../../core/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import '../codes_providers.dart';
 import '../redemption_counts_provider.dart';

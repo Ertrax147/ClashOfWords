@@ -14,6 +14,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.3.2
+  flutter_tts: ^4.2.3
   game_engine:
     path: packages/game_engine
   shared_preferences: ^2.5.6

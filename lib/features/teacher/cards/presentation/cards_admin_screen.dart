@@ -8,7 +8,7 @@ import '../../../../core/widgets/card_inspector.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
-import '../../presentation/widgets/game_ui.dart';
+import '../../../../core/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import 'card_editor_dialogs.dart';
 
@@ -358,6 +358,7 @@ class _CardTile extends StatelessWidget {
                               context,
                               asset: entry.imageAsset,
                               accent: accent,
+                              speakText: card.name,
                             ),
                           ),
                         ),

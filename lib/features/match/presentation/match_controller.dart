@@ -17,14 +17,15 @@ const systemPlayer = Player.two;
 
 /// Nivel del rival controlado por el sistema (RF-15).
 ///
-/// La única diferencia entre niveles es la composición de su mazo: en Fácil
-/// sale al azar, y en Normal los Items y Effects van acordes a las Class de
-/// sus Creatures, que es lo que ya arma [starterDeck].
+/// Cambia el rival y sus reglas, no solo su mazo: en Fácil arma el mazo al
+/// azar y juega sin estrategia; en Normal los Items y Effects van acordes a
+/// las Class de sus Creatures (lo que arma [starterDeck]) y decide cuándo
+/// usar su habilidad activa y Commitment (ver [NormalOpponent]).
 enum OpponentDifficulty {
-  /// Mazo al azar, sin considerar la correspondencia de Class (RF-15).
+  /// Mazo al azar y jugadas sin estrategia (RF-15).
   easy,
 
-  /// Items y Effects acordes a las Class de sus Creatures (RF-15).
+  /// Mazo acorde a sus Creatures y activas/Commitment con estrategia (RF-15).
   normal,
 }
 
@@ -206,11 +207,13 @@ class MatchViewState {
 
 /// Controla una partida contra el sistema, en nivel Fácil o Normal (RF-15).
 ///
-/// El rival todavía no usa las habilidades activas de su Initial Effect, así
-/// que juega igual en ambos niveles: lo que cambia es su mazo.
+/// El rival de cada nivel decide por su cuenta cuándo usar la habilidad
+/// activa de su Initial Effect y si usa Commitment; lo que se muestra en el
+/// registro sale de lo que la partida aplicó.
 /// El estado es `null` mientras no haya una partida empezada.
 class MatchController extends Notifier<MatchViewState?> {
-  static const _opponent = EasyOpponent(systemPlayer);
+  /// Rival que controla al sistema en la partida en curso (RF-15).
+  SystemOpponent _opponent = const EasyOpponent(systemPlayer);
 
   /// Cartas de cada Discard Stack antes del Clash que se está resolviendo,
   /// para explicar qué Creatures salvó Tolerance.
@@ -267,6 +270,10 @@ class MatchController extends Notifier<MatchViewState?> {
     bool recordHistory = true,
   }) {
     final Random matchRandom = random ?? ref.read(matchRandomProvider);
+    _opponent = switch (difficulty) {
+      OpponentDifficulty.easy => const EasyOpponent(systemPlayer),
+      OpponentDifficulty.normal => const NormalOpponent(systemPlayer),
+    };
     final match = GameMatch(
       // El mazo del humano va primero para no cambiar el azar del nivel
       // Fácil, que ya existía.
@@ -318,25 +325,46 @@ class MatchController extends Notifier<MatchViewState?> {
       }
     }
     if (match.phase == MatchPhase.play) {
+      // El sistema puede jugar Effects que saquen de la mesa la Creature del
+      // estudiante antes de usar Kindness: la carta que roba se lee del
+      // Trophy Stack al usarla, no de la que estaba arriba del Deck al
+      // empezar el turno.
+      final trophiesBefore = match.area(systemPlayer).trophyStack.length;
+      final creatureBefore = match.area(systemPlayer).creatureInPlay?.creature;
       for (final play in _opponent.playTurn(match)) {
-        events.add(switch (play) {
-          EquippedItem(:final card) => MatchEvent(
-            card: card.card,
-            cardId: card.id,
-            source: card,
-            from: const Zone(systemPlayer, ZoneKind.hand),
-            destination: const Zone(systemPlayer, ZoneKind.creature),
-            caption: 'Opponent equipped ${card.card.name}',
-          ),
-          PlayedEffect(:final card) => MatchEvent(
-            card: card.card,
-            cardId: card.id,
-            source: card,
-            from: const Zone(systemPlayer, ZoneKind.hand),
-            destination: const Zone(systemPlayer, ZoneKind.effects),
-            caption: 'Opponent played ${card.card.name}',
-          ),
-        });
+        switch (play) {
+          case EquippedItem(:final card):
+            events.add(
+              MatchEvent(
+                card: card.card,
+                cardId: card.id,
+                source: card,
+                from: const Zone(systemPlayer, ZoneKind.hand),
+                destination: const Zone(systemPlayer, ZoneKind.creature),
+                caption: 'Opponent equipped ${card.card.name}',
+              ),
+            );
+          case PlayedEffect(:final card):
+            events.add(
+              MatchEvent(
+                card: card.card,
+                cardId: card.id,
+                source: card,
+                from: const Zone(systemPlayer, ZoneKind.hand),
+                destination: const Zone(systemPlayer, ZoneKind.effects),
+                caption: 'Opponent played ${card.card.name}',
+              ),
+            );
+          case UsedInitialEffect():
+            events.addAll(
+              _opponentActiveEvents(
+                match,
+                play,
+                trophiesBefore: trophiesBefore,
+                creatureBefore: creatureBefore,
+              ),
+            );
+        }
       }
     }
     _update([
@@ -374,6 +402,132 @@ class MatchController extends Notifier<MatchViewState?> {
       ),
       caption: '${_who(player)} revealed ${card.card.name} → $destination',
     );
+  }
+
+  /// Eventos con los que el registro muestra la activa [play] que usó el
+  /// rival (RF-15, CU-09).
+  ///
+  /// Kindness y Generosity muestran la carta que le sacaron al estudiante;
+  /// Creativity, la Creature que jugó y, si un Effect la sacó de la mesa, la
+  /// que reveló en su lugar. Las demás muestran la carta elegida o, si no
+  /// eligen ninguna, su Initial Effect.
+  List<MatchEvent> _opponentActiveEvents(
+    GameMatch match,
+    UsedInitialEffect play, {
+    required int trophiesBefore,
+    required MatchCard? creatureBefore,
+  }) {
+    final kind = play.kind;
+    final name = initialEffectName(kind);
+    final chosen = switch (play.choice) {
+      CardChoice(:final card) => card,
+      _ => null,
+    };
+
+    MatchEvent notice(String caption, {MatchCard? card, Zone? from, Zone? to}) {
+      final shown = card ?? chosen;
+      return MatchEvent(
+        card: shown?.card ?? _activeCard(match, kind),
+        cardId: shown?.id,
+        from: from,
+        destination: to,
+        caption: caption,
+      );
+    }
+
+    return switch (kind) {
+      InitialEffectKind.recycle || InitialEffectKind.responsibility => [
+        notice(
+          'Opponent used $name: ${chosen!.card.name} goes back to their Deck',
+          from: const Zone(systemPlayer, ZoneKind.discard),
+          to: const Zone(systemPlayer, ZoneKind.deck),
+        ),
+      ],
+      InitialEffectKind.leadership => [
+        notice(
+          'Opponent used $name: their Creature stays in play for 3 Clashes',
+        ),
+      ],
+      InitialEffectKind.kindness => [
+        if (_kindnessStolen(match, trophiesBefore) case final stolen?)
+          notice(
+            'Opponent used $name: they took ${stolen.card.name} from your Deck',
+            card: stolen,
+            from: const Zone(humanPlayer, ZoneKind.deck),
+            to: const Zone(systemPlayer, ZoneKind.trophy),
+          )
+        else
+          notice('Opponent used $name'),
+      ],
+      InitialEffectKind.loyalty => [
+        notice(
+          'Opponent used $name: ${chosen!.card.name} returns to their Discard '
+              'Stack',
+          from: const Zone(systemPlayer, ZoneKind.trophy),
+          to: const Zone(systemPlayer, ZoneKind.discard),
+        ),
+      ],
+      InitialEffectKind.honesty => [
+        notice(
+          'Opponent used $name: they put the top cards back in their order',
+        ),
+      ],
+      InitialEffectKind.creativity => [
+        notice(
+          'Opponent used $name: ${chosen!.card.name} replaces their Creature',
+          from: const Zone(systemPlayer, ZoneKind.deck),
+          to: const Zone(systemPlayer, ZoneKind.creature),
+        ),
+        ..._creativityReveal(match, chosen, creatureBefore),
+      ],
+      InitialEffectKind.generosity => [
+        notice(
+          'Opponent used $name: they took ${chosen!.card.name} from your hand',
+          from: const Zone(humanPlayer, ZoneKind.hand),
+          to: const Zone(systemPlayer, ZoneKind.hand),
+        ),
+      ],
+      InitialEffectKind.commitment => [
+        notice('Opponent used $name: they win the Clash'),
+      ],
+      _ => [notice('Opponent used $name')],
+    };
+  }
+
+  /// Carta del Initial Effect [kind] que usó el rival: la suya o, con
+  /// Empathy, la del estudiante que copió.
+  GameCard _activeCard(GameMatch match, InitialEffectKind kind) {
+    final own = match.area(systemPlayer).initialEffect.card;
+    if (own.kind == kind) return own;
+    final copied = match.area(humanPlayer).initialEffect.card;
+    return copied.kind == kind ? copied : own;
+  }
+
+  /// Carta que Kindness acaba de robar: la que entró al Trophy Stack del
+  /// sistema después de [trophiesBefore] cartas.
+  ///
+  /// Se lee después de usarla porque, si un Effect del sistema sacó de la
+  /// mesa la Creature del estudiante, la partida reveló otra carta antes y la
+  /// superior del Deck ya no es la que estaba ahí al empezar el turno.
+  MatchCard? _kindnessStolen(GameMatch match, int trophiesBefore) {
+    final trophies = match.area(systemPlayer).trophyStack;
+    return trophies.length > trophiesBefore ? trophies[trophiesBefore] : null;
+  }
+
+  /// Si Creativity jugó [chosen] y un Effect del rival la sacó de la mesa, la
+  /// partida reveló otra Creature: se muestra como un revelado.
+  List<MatchEvent> _creativityReveal(
+    GameMatch match,
+    MatchCard chosen,
+    MatchCard? creatureBefore,
+  ) {
+    final inPlay = match.area(systemPlayer).creatureInPlay;
+    if (inPlay == null) return const [];
+    final creature = inPlay.creature;
+    if (creature.id == chosen.id || creature.id == creatureBefore?.id) {
+      return const [];
+    }
+    return [_revealEvent(systemPlayer, creature)];
   }
 
   /// Juega [card] de la Hand del jugador: equipa un Item o juega un
@@ -418,8 +572,9 @@ class MatchController extends Notifier<MatchViewState?> {
   ///
   /// Si el estudiante pierde y tiene Commitment sin usar, el Clash queda
   /// pendiente hasta que decida ([useInitialEffect] o [declineCommitment]).
-  /// El rival del sistema todavía no usa habilidades activas, así que no
-  /// usa Commitment.
+  /// Si pierde el rival, su nivel decide si usa Commitment
+  /// ([SystemOpponent.commitmentChoice]): si no lo usa, el Clash se aplica
+  /// como se resolvió.
   void clash() {
     final current = state;
     if (current == null) return;
@@ -436,7 +591,26 @@ class MatchController extends Notifier<MatchViewState?> {
         _update(['You lost the Clash. You can use Commitment to win it.']);
         return;
       }
-      match.declineCommitment();
+      final choice = _opponent.commitmentChoice(match);
+      if (choice == null) {
+        match.declineCommitment();
+      } else {
+        final chosen = switch (choice) {
+          CardChoice(:final card) => card,
+          _ => null,
+        };
+        match.useInitialEffect(systemPlayer, choice);
+        _finishClash(
+          match,
+          first: [
+            'Opponent used Commitment: they win the Clash.',
+            if (chosen != null)
+              "${chosen.card.name} goes to your Discard Stack.",
+          ],
+          movedByCommitment: chosen,
+        );
+        return;
+      }
     }
     _finishClash(match);
   }

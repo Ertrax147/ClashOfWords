@@ -9,6 +9,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
+import 'card_editor_dialogs.dart';
 
 /// Tipo de carta para filtrar la lista.
 enum _TypeFilter {
@@ -135,6 +136,17 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
                     header: true,
                     child: Text('Cards', style: theme.textTheme.titleMedium),
                   ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      if (await showNewCardDialog(context) && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Card created.')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('New card'),
+                  ),
                   Text(
                     '${catalog.entries.length} cards · $disabled disabled',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -196,6 +208,17 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
                           const SizedBox(height: AppSpacing.sm),
                       itemBuilder: (_, index) => _CardRow(
                         entry: shown[index],
+                        onEdit: () async {
+                          if (await showCardEditorDialog(
+                                context,
+                                shown[index],
+                              ) &&
+                              context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Card saved.')),
+                            );
+                          }
+                        },
                         onChanged: (active) => _toggle(shown[index], active),
                       ),
                     ),
@@ -209,9 +232,14 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
 
 /// Una carta de la lista, con su estado y el interruptor para cambiarlo.
 class _CardRow extends StatelessWidget {
-  const _CardRow({required this.entry, required this.onChanged});
+  const _CardRow({
+    required this.entry,
+    required this.onChanged,
+    required this.onEdit,
+  });
 
   final CatalogEntry entry;
+  final VoidCallback onEdit;
   final ValueChanged<bool> onChanged;
 
   static String _detailOf(GameCard card) => switch (card) {
@@ -273,6 +301,11 @@ class _CardRow extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: 'Edit ${card.name}',
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
             ),
             Text(
               active ? 'Active' : 'Disabled',

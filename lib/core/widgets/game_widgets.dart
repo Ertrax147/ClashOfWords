@@ -535,3 +535,158 @@ class DialogTitle extends StatelessWidget {
     ],
   );
 }
+
+/// Carta que se inclina con el mouse y se activa con Enter o Espacio: la base
+/// de las grillas de cartas del álbum, el catálogo y el Deck Builder.
+class TiltCardButton extends StatelessWidget {
+  /// Crea el botón sobre [child]; [onActivate] corre con un toque lo maneje
+  /// el propio [child] o no.
+  const TiltCardButton({
+    super.key,
+    required this.child,
+    required this.onActivate,
+    this.glow = AppColors.accent,
+    this.radius = 12,
+    this.shiny = false,
+    this.idleGlow = 0.18,
+    this.glare = true,
+  });
+
+  /// La carta.
+  final Widget child;
+
+  /// Acción de Enter o Espacio.
+  final VoidCallback onActivate;
+
+  /// Color del resplandor (el de su Rarity).
+  final Color glow;
+
+  /// Radio de las esquinas de la carta.
+  final double radius;
+
+  /// Si lleva reflejo holográfico (épicas y legendarias).
+  final bool shiny;
+
+  /// Resplandor en reposo, de 0 a 1.
+  final double idleGlow;
+
+  /// Si muestra el reflejo blanco que sigue al puntero.
+  final bool glare;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+    mouseCursor: SystemMouseCursors.click,
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) {
+          onActivate();
+          return null;
+        },
+      ),
+    },
+    child: TiltCard(
+      glow: glow,
+      radius: radius,
+      holo: shiny,
+      glare: glare,
+      idleGlow: idleGlow,
+      child: child,
+    ),
+  );
+}
+
+/// Brillo en reposo de una carta según su Rarity: las comunes quedan planas
+/// y las raras brillan.
+double idleGlowOf(Rarity? rarity) => switch (rarity) {
+  Rarity.common => 0,
+  Rarity.uncommon => 0.14,
+  Rarity.rare => 0.5,
+  Rarity.epic || Rarity.legendary || null => 0.6,
+};
+
+/// Filtro de Rarity: un punto de color, el nombre y, si se da, cuántas hay.
+class RarityChip extends StatelessWidget {
+  /// Crea el filtro.
+  const RarityChip({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.progress,
+  });
+
+  /// Nombre de la Rarity.
+  final String label;
+
+  /// Color del punto y del borde.
+  final Color color;
+
+  /// Avance opcional, por ejemplo "3/40".
+  final String? progress;
+
+  /// Si es el filtro elegido.
+  final bool selected;
+
+  /// Acción al tocarlo.
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: progress == null ? label : '$label $progress',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.quick),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs + 2,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? color.withValues(alpha: 0.22) : AppColors.input,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(
+              color: selected ? color : color.withValues(alpha: 0.35),
+              width: selected ? 2 : 1,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: color.withValues(alpha: 0.4),
+                      blurRadius: 10,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(label, style: theme.textTheme.labelLarge),
+              if (progress != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  progress!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

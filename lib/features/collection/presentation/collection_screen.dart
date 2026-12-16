@@ -9,7 +9,7 @@ import '../../../core/theme/rarity_colors.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/widgets/game_widgets.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_detail.dart';
@@ -96,6 +96,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Collection')),
       body: AppBackground(
+        embers: true,
         child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
@@ -179,14 +180,14 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     ];
 
     final rarityChips = <Widget>[
-      _RarityChip(
+      RarityChip(
         label: 'All rarities',
         color: AppColors.lavender,
         selected: _rarity == null,
         onTap: () => setState(() => _rarity = null),
       ),
       for (final rarity in Rarity.values)
-        _RarityChip(
+        RarityChip(
           label: _capitalized(rarity.name),
           color: rarityAccent(rarity),
           progress:
@@ -380,82 +381,6 @@ class _AlbumProgress extends StatelessWidget {
   }
 }
 
-/// Filtro de Rarity: un punto de color, el nombre y cuántas tiene.
-class _RarityChip extends StatelessWidget {
-  const _RarityChip({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-    this.progress,
-  });
-
-  final String label;
-  final Color color;
-  final String? progress;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: progress == null ? label : '$label $progress',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        child: AnimatedContainer(
-          duration: AppMotion.of(context, AppMotion.quick),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.xs + 2,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.22) : AppColors.input,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(
-              color: selected ? color : color.withValues(alpha: 0.35),
-              width: selected ? 2 : 1,
-            ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.4),
-                      blurRadius: 10,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(label, style: theme.textTheme.labelLarge),
-              if (progress != null) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  progress!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppColors.lavender,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Lugar de una carta que el estudiante todavía no tiene: una silueta gris
 /// con un "?", el número que ocupa en el álbum y el color de su Rarity.
 class _MissingSlot extends StatelessWidget {
@@ -552,10 +477,15 @@ class _CollectionCard extends StatelessWidget {
     return Semantics(
       container: true,
       label: '${card.name}, $count ${count == 1 ? 'copy' : 'copies'}',
-      child: HoverLift(
-        glowColor: accentOfCard(card),
+      child: TiltCardButton(
+        glow: accentOfCard(card),
         radius: height * 0.04,
         onActivate: onTap,
+        idleGlow: idleGlowOf(_rarityOf(card)),
+        shiny: switch (_rarityOf(card)) {
+          Rarity.epic || Rarity.legendary => true,
+          _ => false,
+        },
         child: Stack(
           // El contador asoma por la esquina para no tapar el tipo de la
           // carta.

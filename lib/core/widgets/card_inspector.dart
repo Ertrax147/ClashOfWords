@@ -243,7 +243,10 @@ class _Front extends StatelessWidget {
                 decoration: BoxDecoration(
                   backgroundBlendMode: BlendMode.overlay,
                   gradient: LinearGradient(
-                    begin: Alignment(-1 + sheen!.dx * 1.4, -1 + sheen!.dy * 1.4),
+                    begin: Alignment(
+                      -1 + sheen!.dx * 1.4,
+                      -1 + sheen!.dy * 1.4,
+                    ),
                     end: Alignment(1 + sheen!.dx * 1.4, 1 + sheen!.dy * 1.4),
                     tileMode: TileMode.mirror,
                     stops: const [0, 0.25, 0.5, 0.75, 1],

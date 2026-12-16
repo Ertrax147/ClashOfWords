@@ -416,7 +416,10 @@ class _TiltCardState extends State<TiltCard> {
   Offset _pointer = Offset.zero;
   bool _hovered = false;
 
-  void _move(PointerEvent event, Size size) {
+  void _move(PointerEvent event) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final size = box.size;
     if (size.isEmpty) return;
     setState(() {
       _hovered = true;
@@ -435,12 +438,12 @@ class _TiltCardState extends State<TiltCard> {
       ..setEntry(3, 2, 0.0012)
       ..rotateX(active ? -_pointer.dy * 0.13 : 0)
       ..rotateY(active ? _pointer.dx * 0.13 : 0);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
+    // Sin LayoutBuilder: así sirve dentro de un IntrinsicHeight.
+    return Builder(
+      builder: (context) {
         return MouseRegion(
-          onHover: (event) => _move(event, size),
-          onEnter: (event) => _move(event, size),
+          onHover: _move,
+          onEnter: _move,
           onExit: (_) => setState(() => _hovered = false),
           child: AnimatedSlide(
             duration: duration,

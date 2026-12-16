@@ -7,7 +7,8 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/theme/rarity_colors.dart';
+import '../../../core/widgets/game_widgets.dart';
 import '../../match/presentation/widgets/card_detail.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../catalog_providers.dart';
@@ -80,6 +81,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Card catalog')),
       body: AppBackground(
+        embers: true,
         child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
@@ -138,19 +140,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      FilterDropdown<Rarity?>(
-        value: _rarity,
-        hint: 'Rarity',
-        items: [
-          const DropdownMenuItem(child: Text('Any Rarity')),
-          for (final rarity in Rarity.values)
-            DropdownMenuItem(
-              value: rarity,
-              child: Text(_capitalized(rarity.name)),
-            ),
-        ],
-        onChanged: (value) => setState(() => _rarity = value),
+      RarityChip(
+        label: 'All rarities',
+        color: AppColors.lavender,
+        selected: _rarity == null,
+        onTap: () => setState(() => _rarity = null),
       ),
+      for (final rarity in Rarity.values)
+        RarityChip(
+          label: _capitalized(rarity.name),
+          color: rarityAccent(rarity),
+          selected: _rarity == rarity,
+          onTap: () =>
+              setState(() => _rarity = _rarity == rarity ? null : rarity),
+        ),
       Text(
         '${cards.length} of ${catalog.cards.length} cards',
         style: Theme.of(
@@ -210,9 +213,15 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     return LayoutBuilder(
                       builder: (context, constraints) {
                         void open() => showCardDetail(context, card, catalog);
-                        return HoverLift(
+                        final rarity = _rarityOf(card);
+                        return TiltCardButton(
+                          glow: accentOfCard(card),
                           radius: constraints.maxHeight * 0.04,
                           onActivate: open,
+                          idleGlow: idleGlowOf(rarity),
+                          shiny:
+                              rarity == Rarity.epic ||
+                              rarity == Rarity.legendary,
                           child: CardView(
                             card: card,
                             catalog: catalog,

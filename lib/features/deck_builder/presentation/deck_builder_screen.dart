@@ -11,7 +11,8 @@ import '../../../core/widgets/coins_chip.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
 import '../../../core/widgets/gradient_button.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/theme/rarity_colors.dart';
+import '../../../core/widgets/game_widgets.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../collection/collection_providers.dart';
@@ -227,6 +228,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
               ],
       ),
       body: AppBackground(
+        embers: true,
         child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
@@ -665,9 +667,15 @@ class _GridCard extends StatelessWidget {
           label: isInitial
               ? '${card.name}, ${count > 0 ? 'selected' : 'Initial Effect'}'
               : '${card.name}, $count of $limit in the deck',
-          child: HoverLift(
+          child: TiltCardButton(
+            glow: accentOfCard(card),
             radius: constraints.maxHeight * 0.04,
             onActivate: tap,
+            idleGlow: idleGlowOf(_rarityOf(card)),
+            shiny: switch (_rarityOf(card)) {
+              Rarity.epic || Rarity.legendary => true,
+              _ => false,
+            },
             child: Stack(
               // El contador asoma por la esquina para no tapar el tipo de la
               // carta.

@@ -11,7 +11,7 @@ import '../../../core/widgets/account_chip.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/coins_chip.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/widgets/game_ui.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/catalog_providers.dart';
@@ -134,6 +134,7 @@ class StudentHomeScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AppBackground(
+        embers: true,
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -539,28 +540,20 @@ class _BigCard extends StatelessWidget {
               if (item.showDeck)
                 const SizedBox(height: 72, child: CardBackStack(height: 70))
               else
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: item.accent.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    size: 42,
-                    color: item.accent == AppColors.accent
-                        ? AppColors.lavender
-                        : item.accent,
-                  ),
+                Medallion(
+                  icon: item.icon,
+                  size: 76,
+                  ring: item.accent == AppColors.accent ? gold : item.accent,
                 ),
             ],
           ),
         ),
       ),
     );
-    return HoverLift(
-      glowColor: glow ? AppColors.orange : AppColors.accent,
+    return TiltCard(
+      glow: glow ? AppColors.orange : AppColors.accent,
+      radius: 14,
+      idleGlow: glow ? 0.3 : 0.12,
       child: glow
           ? DecoratedBox(
               // Brillo naranja suave y fijo, siempre visible.
@@ -588,7 +581,9 @@ class _SmallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HoverLift(
+    return TiltCard(
+      radius: 12,
+      glare: false,
       child: Semantics(
         button: true,
         label: item.label,

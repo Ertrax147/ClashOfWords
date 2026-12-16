@@ -352,10 +352,7 @@ class _LootRevealState extends State<_LootReveal>
       for (var i = 0; i < count; i++)
         CurvedAnimation(
           parent: _controller,
-          curve: Interval(
-            i * _stepMs / total,
-            (i * _stepMs + _eachMs) / total,
-          ),
+          curve: Interval(i * _stepMs / total, (i * _stepMs + _eachMs) / total),
         ),
     ];
     _controller
@@ -432,7 +429,8 @@ class _LootRevealState extends State<_LootReveal>
         const SizedBox(height: AppSpacing.md),
         ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * (compact ? 0.45 : 0.5),
+            maxHeight:
+                MediaQuery.sizeOf(context).height * (compact ? 0.45 : 0.5),
           ),
           child: NotificationListener<ScrollStartNotification>(
             onNotification: (notification) {

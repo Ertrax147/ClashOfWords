@@ -236,35 +236,58 @@ class RaritySummary extends StatelessWidget {
       runSpacing: AppSpacing.sm,
       children: [
         for (final entry in counts.entries)
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xs,
-            ),
+          DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.input,
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(
-                color: colors[entry.key]!.withValues(alpha: 0.6),
+              gradient: LinearGradient(
+                colors: [
+                  colors[entry.key]!.withValues(alpha: 0.28),
+                  AppColors.input,
+                ],
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: colors[entry.key],
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  '${entry.value} ${entry.key}',
-                  style: theme.textTheme.labelSmall,
+              border: Border.all(
+                color: colors[entry.key]!.withValues(alpha: 0.85),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: colors[entry.key]!.withValues(alpha: 0.3),
+                  blurRadius: 12,
                 ),
               ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 7,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: colors[entry.key],
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors[entry.key]!.withValues(alpha: 0.9),
+                          blurRadius: 8,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '${entry.value} ${entry.key}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

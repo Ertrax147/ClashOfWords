@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 
@@ -110,6 +111,9 @@ class PackView3D extends StatefulWidget {
     super.key,
     required this.height,
     required this.tear,
+    this.peel = 0,
+    this.peelFromRight = false,
+    this.sparks = false,
     this.tilt = Offset.zero,
     this.glow = AppColors.primaryStart,
   });
@@ -117,8 +121,20 @@ class PackView3D extends StatefulWidget {
   /// Alto del sobre.
   final double height;
 
-  /// Cuánto se arrancó la tira, de 0 a 1.
+  /// Cuánto salió volando la tira ya cortada, de 0 a 1.
   final double tear;
+
+  /// Cuánto de la tira se despegó siguiendo al dedo, de 0 (nada) a 1 (todo
+  /// el ancho). La parte que el dedo ya pasó se levanta y la que falta sigue
+  /// pegada.
+  final double peel;
+
+  /// Si el rasgado empieza por el lado derecho.
+  final bool peelFromRight;
+
+  /// Si salen partículas de papel en el punto de rasgado (mientras se
+  /// arrastra).
+  final bool sparks;
 
   /// Inclinación hacia el puntero, de -1 a 1 en cada eje.
   final Offset tilt;
@@ -248,6 +264,11 @@ class _PackView3DState extends State<PackView3D> {
     final glow = widget.glow;
     final stripHeight = height * _stripFraction;
     final bodyHeight = height - stripHeight;
+    final peel = max(widget.peel, tear).clamp(0.0, 1.0);
+    final fromRight = widget.peelFromRight;
+    final peelW = width * peel;
+    // Posición del punto de rasgado, donde está el dedo.
+    final peelX = fromRight ? width - peelW : peelW;
 
     // Grosor: copias oscuras con la silueta del sobre, detrás de él, que se
     // ven al inclinarlo.
@@ -275,6 +296,34 @@ class _PackView3DState extends State<PackView3D> {
       offset: Offset(0, stripHeight * 0.12 * tear),
       child: _bulged(bodyHeight, tilt, _layers(bodyHeight, tilt)),
     );
+    final stripArt = _bulged(
+      stripHeight,
+      tilt,
+      _foil(_packTopAsset, stripHeight, tilt),
+    );
+    // La parte que el dedo ya pasó se levanta alrededor del punto de rasgado
+    // (con perspectiva) y la que falta sigue pegada al sobre.
+    final lift = Curves.easeOut.transform((peel * 3).clamp(0.0, 1.0)) * 0.95;
+    final pivot = (peelX / width) * 2 - 1;
+    final peeledPiece = peel <= 0
+        ? const SizedBox.shrink()
+        : Transform(
+            alignment: Alignment(pivot, 1),
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.004)
+              ..translateByDouble(0, -lift * 5, lift * 10, 1)
+              ..rotateZ((fromRight ? 1 : -1) * lift * 0.14)
+              ..rotateY((fromRight ? -1 : 1) * lift * 0.22)
+              ..rotateX(-lift),
+            child: ClipPath(
+              clipper: _TearClipper(peelX, fromRight, peeled: true),
+              child: stripArt,
+            ),
+          );
+    final attachedPiece = ClipPath(
+      clipper: _TearClipper(peelX, fromRight, peeled: false),
+      child: stripArt,
+    );
     final strip = Transform(
       alignment: Alignment.bottomLeft,
       transform: Matrix4.identity()
@@ -289,10 +338,10 @@ class _PackView3DState extends State<PackView3D> {
         ..rotateX(-tear * 0.7),
       child: Opacity(
         opacity: (1.6 - tear * 1.6).clamp(0.0, 1.0),
-        child: _bulged(
-          stripHeight,
-          tilt,
-          _foil(_packTopAsset, stripHeight, tilt),
+        child: Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.expand,
+          children: [attachedPiece, peeledPiece],
         ),
       ),
     );
@@ -340,24 +389,22 @@ class _PackView3DState extends State<PackView3D> {
                   clipBehavior: Clip.none,
                   children: [
                     ...slabs,
-                    // Luz que sale por la abertura al arrancar la tira.
-                    if (tear > 0)
+                    // Abertura que crece con el dedo: borde dentado, luz y
+                    // un hueco oscuro bajo la parte levantada.
+                    if (peel > 0)
                       Positioned(
-                        left: width * 0.08,
-                        width: width * 0.84 * tear.clamp(0.05, 1.0),
-                        top: stripHeight - 8,
-                        height: 16,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: Colors.white.withValues(alpha: 0.9 * tear),
-                            boxShadow: [
-                              BoxShadow(
-                                color: glow.withValues(alpha: tear),
-                                blurRadius: 30 * tear,
-                                spreadRadius: 7 * tear,
-                              ),
-                            ],
+                        left: 0,
+                        right: 0,
+                        top: stripHeight - 12,
+                        height: 24,
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _TearEdgePainter(
+                              peelX: peelX,
+                              fromRight: fromRight,
+                              glow: glow,
+                              strength: peel,
+                            ),
                           ),
                         ),
                       ),
@@ -383,12 +430,33 @@ class _PackView3DState extends State<PackView3D> {
                       top: stripHeight - 3,
                       height: 14,
                       child: IgnorePointer(
-                        child: Opacity(
-                          opacity: (1 - tear * 2.5).clamp(0.0, 1.0),
-                          child: CustomPaint(painter: _TearLinePainter()),
+                        child: ClipPath(
+                          clipper: _TearClipper(
+                            peelX,
+                            fromRight,
+                            peeled: false,
+                            full: true,
+                          ),
+                          child: Opacity(
+                            opacity: (1 - tear * 2.5).clamp(0.0, 1.0),
+                            child: CustomPaint(painter: _TearLinePainter()),
+                          ),
                         ),
                       ),
                     ),
+                    // Partículas de papel en el punto de rasgado.
+                    if (widget.sparks && peel > 0 && peel < 0.98)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _FleckPainter(
+                              origin: Offset(peelX, stripHeight),
+                              phase: peel,
+                              color: glow,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -447,7 +515,16 @@ class _TearablePackState extends State<TearablePack>
   bool _torn = false;
   bool _dragging = false;
 
-  double get _tear => _dragging ? _drag : _tearController.value;
+  /// Cuánto se despegó la tira, de 0 a 1: sigue al dedo mientras se arrastra.
+  double get _peel => _dragging ? _drag : _tearController.value;
+
+  /// Cuánto salió volando la tira ya cortada: empieza cuando el rasgado pasa
+  /// del 60 % del ancho.
+  double get _fly => _dragging ? 0.0 : ((_peel - 0.6) / 0.4).clamp(0.0, 1.0);
+
+  /// Si el rasgado empezó por la derecha.
+  bool _fromRight = false;
+  int _tick = 0;
 
   @override
   void initState() {
@@ -507,15 +584,16 @@ class _TearablePackState extends State<TearablePack>
   /// Margen extra alrededor del sobre que también cuenta para el corte.
   static const _hitMargin = 28.0;
 
-  /// Cuánto hay que deslizar en horizontal para cortar: el 60 % del ancho.
-  double get _span => widget.height * packAspect * 0.6;
+  /// Ancho del sobre.
+  double get _packWidth => widget.height * packAspect;
 
   /// Distancia horizontal deslizada en el gesto actual.
   double _dist = 0;
 
   void _endDrag() {
     if (_torn || !_dragging) return;
-    if (_drag >= 0.66) {
+    // Soltar después de pasar el 40 % del ancho termina de cortarlo.
+    if (_drag >= 0.4) {
       _tearOff();
     } else {
       _springBack();
@@ -559,19 +637,29 @@ class _TearablePackState extends State<TearablePack>
             _tearController.stop();
             _dragging = true;
             _drag = _tearController.value;
-            _dist = _drag * _span;
+            _dist = _drag * _packWidth;
+            _tick = (_drag * 10).floor();
           },
           onPointerMove: (event) {
             if (_torn || !_dragging) return;
+            if (_dist == 0 && event.delta.dx != 0) {
+              _fromRight = event.delta.dx < 0;
+            }
             setState(() {
               _dist += event.delta.dx.abs();
-              _drag = (_dist / _span).clamp(0.0, 1.0);
+              _drag = (_dist / _packWidth).clamp(0.0, 1.0);
               _tilt = Offset(
                 (event.delta.dx / 12 + _tilt.dx).clamp(-1.0, 1.0),
                 _tilt.dy,
               );
             });
-            if (_drag >= 1) _tearOff();
+            final tick = (_drag * 10).floor();
+            if (tick != _tick) {
+              _tick = tick;
+              HapticFeedback.selectionClick();
+            }
+            // Al pasar el 60 % del ancho, lo que falta se corta solo.
+            if (_drag >= 0.6) _tearOff();
           },
           onPointerUp: (_) => _endDrag(),
           onPointerCancel: (_) => _endDrag(),
@@ -597,13 +685,16 @@ class _TearablePackState extends State<TearablePack>
                   curve: Curves.easeOutCubic,
                   builder: (context, tilt, _) => PackView3D(
                     height: widget.height,
-                    tear: _tear,
+                    tear: _fly,
+                    peel: _peel,
+                    peelFromRight: _fromRight,
+                    sparks: _dragging,
                     tilt: tilt,
                     glow: widget.glow,
                   ),
                 ),
                 // Pista: una luz que corre por la tira invitando a deslizar.
-                if (!_torn && !_dragging && !_hovering && _tear == 0)
+                if (!_torn && !_dragging && !_hovering && _peel == 0)
                   Positioned(
                     top: widget.height * _stripFraction * 0.5 - 2,
                     left:
@@ -672,4 +763,163 @@ class _TearLinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TearLinePainter oldDelegate) => false;
+}
+
+/// Altura del borde dentado del rasgado en la posición [x].
+double _jag(double x) => 2.5 + sin(x * 0.9) * 1.6 + sin(x * 2.3 + 1.3) * 1.2;
+
+/// Recorta la tira en la parte despegada (por donde ya pasó el dedo, con el
+/// borde de abajo dentado) o en la que sigue pegada. Con [full], la parte
+/// pegada incluye todo el alto del recorte.
+class _TearClipper extends CustomClipper<Path> {
+  const _TearClipper(
+    this.peelX,
+    this.fromRight, {
+    required this.peeled,
+    this.full = false,
+  });
+
+  final double peelX;
+  final bool fromRight;
+  final bool peeled;
+  final bool full;
+
+  @override
+  Path getClip(Size size) {
+    final left = fromRight ? peelX : 0.0;
+    final right = fromRight ? size.width : peelX;
+    if (peeled) {
+      final path = Path()..moveTo(left, 0);
+      path.lineTo(right, 0);
+      path.lineTo(right, size.height);
+      for (var x = right; x >= left; x -= 3) {
+        path.lineTo(x, size.height - _jag(x));
+      }
+      path.lineTo(left, size.height - _jag(left));
+      path.close();
+      return path;
+    }
+    return Path()..addRect(
+      fromRight
+          ? Rect.fromLTRB(0, 0, peelX, size.height)
+          : Rect.fromLTRB(peelX, 0, size.width, size.height),
+    );
+  }
+
+  @override
+  bool shouldReclip(_TearClipper old) =>
+      old.peelX != peelX || old.fromRight != fromRight;
+}
+
+/// Borde dentado de la abertura, con una luz en el hueco y sombra debajo de
+/// la parte levantada.
+class _TearEdgePainter extends CustomPainter {
+  const _TearEdgePainter({
+    required this.peelX,
+    required this.fromRight,
+    required this.glow,
+    required this.strength,
+  });
+
+  final double peelX;
+  final bool fromRight;
+  final Color glow;
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = fromRight ? peelX : 0.0;
+    final right = fromRight ? size.width : peelX;
+    if (right - left < 1) return;
+    final seam = size.height / 2;
+    // Hueco oscuro de la abertura.
+    final gap = Path()..moveTo(left, seam);
+    for (var x = left; x <= right; x += 3) {
+      gap.lineTo(x, seam - _jag(x) + 2);
+    }
+    gap.lineTo(right, seam + 7);
+    gap.lineTo(left, seam + 7);
+    gap.close();
+    canvas.drawPath(
+      gap,
+      Paint()
+        ..color = const Color(0xFF07030F).withValues(alpha: 0.85)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+    );
+    // Luz que sale por la abertura.
+    canvas.drawLine(
+      Offset(left, seam + 1),
+      Offset(right, seam + 1),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..strokeWidth = 2
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawLine(
+      Offset(left, seam + 1),
+      Offset(right, seam + 1),
+      Paint()
+        ..color = glow.withValues(alpha: 0.9 * strength.clamp(0.3, 1.0))
+        ..strokeWidth = 7
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
+    // Borde roto, claro, del papel.
+    final edge = Path()..moveTo(left, seam - _jag(left) + 2);
+    for (var x = left; x <= right; x += 3) {
+      edge.lineTo(x, seam - _jag(x) + 2);
+    }
+    canvas.drawPath(
+      edge,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..color = const Color(0xFFFFF3C4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TearEdgePainter old) =>
+      old.peelX != peelX || old.glow != glow || old.strength != strength;
+}
+
+/// Unas pocas partículas de papel y destellos que saltan del punto de
+/// rasgado; su posición depende de [phase] (el avance del rasgado), así que
+/// se mueven solo mientras se arrastra.
+class _FleckPainter extends CustomPainter {
+  const _FleckPainter({
+    required this.origin,
+    required this.phase,
+    required this.color,
+  });
+
+  final Offset origin;
+  final double phase;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const count = 9;
+    for (var k = 0; k < count; k++) {
+      final life = (phase * 9 + k / count) % 1.0;
+      final angle = -pi * (0.15 + 0.7 * ((k * 37) % 10) / 10);
+      final speed = 34 + 30 * (((k * 53) % 7) / 7);
+      final position =
+          origin +
+          Offset(
+            cos(angle) * speed * life,
+            sin(angle) * speed * life + 46 * life * life,
+          );
+      final paint = Paint()
+        ..color = Color.lerp(
+          Colors.white,
+          color,
+          (k % 3) / 3,
+        )!.withValues(alpha: (1 - life) * 0.95);
+      canvas.drawCircle(position, 1.4 + (k % 3) * 0.7 * (1 - life), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FleckPainter old) =>
+      old.phase != phase || old.origin != origin;
 }

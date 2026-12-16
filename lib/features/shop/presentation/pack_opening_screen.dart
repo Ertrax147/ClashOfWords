@@ -8,7 +8,7 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
-import '../../../core/widgets/gradient_button.dart';
+import '../../../core/widgets/game_ui.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
@@ -491,18 +491,22 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                           Wrap(
                             alignment: WrapAlignment.center,
                             spacing: 16,
-                            runSpacing: 8,
+                            runSpacing: 10,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (widget.onBuyAnother != null)
-                                GradientButton(
+                                _GameButton(
                                   onPressed: widget.onBuyAnother,
-                                  style: GradientButtonStyle.secondary,
-                                  child: const Text('Buy Another Pack'),
+                                  icon: Icons.add_shopping_cart_rounded,
+                                  label: 'Buy Another Pack',
                                 ),
-                              TextButton(
+                              _GameButton(
                                 onPressed: widget.onDone,
-                                child: Text(widget.doneLabel),
+                                icon: widget.onBuyAnother == null
+                                    ? Icons.check_rounded
+                                    : Icons.style_rounded,
+                                label: widget.doneLabel,
+                                primary: widget.onBuyAnother == null,
                               ),
                             ],
                           ),
@@ -543,6 +547,150 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Botón de los resultados, al estilo del juego: forma biselada con
+/// degradado, brillo interior arriba, resplandor y un hundido al presionarlo.
+/// El principal es el degradado amarillo-naranjo; el secundario, un contorno
+/// lavanda sobre fondo translúcido.
+class _GameButton extends StatefulWidget {
+  const _GameButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+    this.primary = true,
+  });
+
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+  final bool primary;
+
+  @override
+  State<_GameButton> createState() => _GameButtonState();
+}
+
+class _GameButtonState extends State<_GameButton> {
+  bool _pressed = false;
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final primary = widget.primary;
+    final foreground = primary ? AppColors.onPrimary : Colors.white;
+    final glow = primary ? AppColors.primaryEnd : AppColors.accent;
+    final shape = bevelShape(
+      cut: 12,
+      line: primary ? const Color(0xFFFFE9A8) : const Color(0xCCA59BC8),
+      width: 1.6,
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: AnimatedScale(
+        scale: _pressed ? 0.95 : (_hover ? 1.03 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: glow.withValues(
+                  alpha: enabled ? (_pressed ? 0.25 : (_hover ? 0.7 : 0.5)) : 0,
+                ),
+                blurRadius: _pressed ? 8 : 22,
+                offset: Offset(0, _pressed ? 2 : 6),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: ShapeDecoration(
+                shape: shape,
+                gradient: primary
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: _pressed
+                            ? const [AppColors.primaryEnd, Color(0xFFD96A00)]
+                            : const [
+                                AppColors.primaryStart,
+                                AppColors.primaryEnd,
+                              ],
+                      )
+                    : const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x552A2054), Color(0x990F0A26)],
+                      ),
+              ),
+              child: InkWell(
+                onTap: widget.onPressed,
+                onHover: (value) => setState(() => _hover = value),
+                onHighlightChanged: (value) => setState(() => _pressed = value),
+                customBorder: shape,
+                child: Stack(
+                  children: [
+                    // Brillo interior en la mitad de arriba.
+                    Positioned(
+                      left: 6,
+                      right: 6,
+                      top: 3,
+                      height: 16,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.white.withValues(
+                                  alpha: primary ? 0.5 : 0.16,
+                                ),
+                                Colors.white.withValues(alpha: 0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 13,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(widget.icon, size: 20, color: foreground),
+                          const SizedBox(width: 10),
+                          Text(
+                            widget.label,
+                            style: TextStyle(
+                              color: foreground,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1393,6 +1541,52 @@ class _BulkGrid extends StatelessWidget {
   }
 }
 
+/// Pista "Swipe or tap to continue": una píldora oscura con una flecha que
+/// se desliza de un lado a otro.
+class _SwipeHint extends StatelessWidget {
+  const _SwipeHint({required this.phase});
+
+  /// Avance de la animación, que mueve la flecha.
+  final double phase;
+
+  @override
+  Widget build(BuildContext context) {
+    final nudge = sin(phase * pi * 10) * 7;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xCC140B2E),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: const Color(0x66FFFFFF)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Transform.translate(
+              offset: Offset(nudge, 0),
+              child: const Icon(
+                Icons.swipe_rounded,
+                size: 22,
+                color: AppColors.primaryStart,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'Swipe or tap to continue',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Foco de luz sobre una carta rara: el resto se oscurece, la carta se
 /// acerca y se da vuelta con perspectiva, y estalla su brillo. Se pasa
 /// deslizando o tocando, después de una pausa.
@@ -1456,9 +1650,17 @@ class _SpotlightState extends State<_Spotlight>
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
+          // Título arriba, tarjeta en el medio y pista abajo: cada uno con su
+          // propio espacio, sin encimarse.
+          const topSpace = 44.0;
+          const bottomSpace = 76.0;
+          const labelSpace = 34.0;
           final cardHeight = max(
-            160.0,
-            min(constraints.maxHeight * 0.74, 520.0),
+            140.0,
+            min(
+              constraints.maxHeight - topSpace - bottomSpace - labelSpace,
+              520.0,
+            ),
           );
           return AnimatedBuilder(
             animation: _controller,
@@ -1497,51 +1699,64 @@ class _SpotlightState extends State<_Spotlight>
                       ),
                     ),
                   ),
-                  Positioned(
-                    top: 12,
-                    child: Opacity(
-                      opacity: enter,
-                      child: Text(
-                        'Rare find ${widget.position}/${widget.total}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Transform.translate(
-                    offset: Offset(_dx, 0),
-                    child: Transform.rotate(
-                      angle: _dx / 700,
-                      child: Transform.scale(
-                        scale: 0.55 + 0.45 * enter,
-                        child: Opacity(
-                          opacity: enter,
-                          child: FlipRevealCard(
-                            animation: AlwaysStoppedAnimation<double>(
-                              (0.6 * flip +
-                                      0.4 * ((t - 0.55) / 0.45).clamp(0.0, 1.0))
-                                  .clamp(0.0, 1.0),
+                  Column(
+                    children: [
+                      SizedBox(
+                        height: topSpace,
+                        child: Center(
+                          child: Opacity(
+                            opacity: enter,
+                            child: Text(
+                              'Rare find ${widget.position}/${widget.total}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                            card: widget.card,
-                            catalog: widget.catalog,
-                            height: cardHeight,
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 20,
-                    child: Opacity(
-                      opacity: ((t - 0.6) / 0.2).clamp(0.0, 1.0),
-                      child: const Text(
-                        'Swipe or tap to continue',
-                        style: TextStyle(color: AppColors.lavender),
+                      Expanded(
+                        child: Center(
+                          child: Transform.translate(
+                            offset: Offset(_dx, 0),
+                            child: Transform.rotate(
+                              angle: _dx / 700,
+                              child: Transform.scale(
+                                scale: 0.55 + 0.45 * enter,
+                                child: Opacity(
+                                  opacity: enter,
+                                  child: FlipRevealCard(
+                                    animation: AlwaysStoppedAnimation<double>(
+                                      (0.6 * flip +
+                                              0.4 *
+                                                  ((t - 0.55) / 0.45).clamp(
+                                                    0.0,
+                                                    1.0,
+                                                  ))
+                                          .clamp(0.0, 1.0),
+                                    ),
+                                    card: widget.card,
+                                    catalog: widget.catalog,
+                                    height: cardHeight,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      SizedBox(
+                        height: bottomSpace,
+                        child: Center(
+                          child: Opacity(
+                            opacity: ((t - 0.6) / 0.2).clamp(0.0, 1.0),
+                            child: _SwipeHint(phase: t),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );

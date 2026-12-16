@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
@@ -211,41 +212,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   }
 }
 
-/// Imagen provisional del sobre: el nombre del juego sobre morado y magenta.
+/// Imagen del sobre: tres reversos de carta abanicados, porque trae 3
+/// cartas.
 class _PackImage extends StatelessWidget {
   const _PackImage();
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 150,
-        height: 190,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.accent, AppColors.magenta],
-          ),
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(color: AppColors.lavender, width: 2),
-          boxShadow: [
-            BoxShadow(
-              blurRadius: 18,
-              color: AppColors.accent.withValues(alpha: 0.6),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          'CLASH\nOF\nWORDS',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            height: 1.1,
-          ),
-        ),
-      ),
-    );
+    return const Center(child: CardBackStack(height: 190));
   }
 }

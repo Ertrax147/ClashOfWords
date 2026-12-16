@@ -1,11 +1,13 @@
 import 'dart:math';
 
 import 'package:clash_of_words/core/connectivity/connectivity_service.dart';
+import 'package:clash_of_words/core/widgets/card_back.dart';
 import 'package:clash_of_words/features/auth/auth_providers.dart';
 import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
+import 'package:clash_of_words/features/match/presentation/widgets/card_view.dart';
 import 'package:clash_of_words/features/shop/domain/redeem_code.dart';
 import 'package:clash_of_words/features/shop/presentation/pack_opening_screen.dart';
 import 'package:clash_of_words/features/shop/presentation/redeem_dialog.dart';
@@ -87,13 +89,13 @@ void main() {
     testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
       await pumpOpening(tester);
 
-      expect(find.byIcon(Icons.help_outline), findsNWidgets(3));
-      expect(find.byType(Image), findsNothing);
+      expect(find.byType(CardBackImage), findsNWidgets(3));
+      expect(find.byType(CardView), findsNothing);
 
       await flip(tester, 0);
 
-      expect(find.byIcon(Icons.help_outline), findsNWidgets(2));
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(CardBackImage), findsNWidgets(2));
+      expect(find.byType(CardView), findsOneWidget);
     });
 
     testWidgets('shows the result and buttons once all are flipped', (

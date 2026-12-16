@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/hover_lift.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
@@ -58,6 +59,7 @@ class StudentHomeScreen extends ConsumerWidget {
         label: 'Deck Builder',
         subtitle: 'Choose your cards for the next clash',
         accent: AppColors.accent,
+        showDeck: true,
         onTap: () => open(const DeckBuilderScreen()),
       ),
       play: _MenuItem(
@@ -345,7 +347,11 @@ class _MenuItem {
     required this.accent,
     required this.onTap,
     this.titleColor = AppColors.textPrimary,
+    this.showDeck = false,
   });
+
+  /// Si en vez del ícono lleva un mazo de reversos de carta.
+  final bool showDeck;
 
   final IconData icon;
   final String label;
@@ -531,21 +537,24 @@ class _BigCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: item.accent.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(AppRadius.control),
+              if (item.showDeck)
+                const SizedBox(height: 72, child: CardBackStack(height: 70))
+              else
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: item.accent.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                  child: Icon(
+                    item.icon,
+                    size: 42,
+                    color: item.accent == AppColors.accent
+                        ? AppColors.lavender
+                        : item.accent,
+                  ),
                 ),
-                child: Icon(
-                  item.icon,
-                  size: 42,
-                  color: item.accent == AppColors.accent
-                      ? AppColors.lavender
-                      : item.accent,
-                ),
-              ),
             ],
           ),
         ),

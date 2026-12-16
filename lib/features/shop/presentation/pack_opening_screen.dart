@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/widgets/card_back.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
@@ -190,7 +191,7 @@ class _FlipCard extends StatelessWidget {
                   ),
                   child: showFront
                       ? CardView(card: card, catalog: catalog, height: height)
-                      : _CardBack(height: height),
+                      : CardBackImage(height: height),
                 ),
               );
             },
@@ -207,30 +208,6 @@ class _FlipCard extends StatelessWidget {
               : null,
         ),
       ],
-    );
-  }
-}
-
-class _CardBack extends StatelessWidget {
-  const _CardBack({required this.height});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF3949AB),
-        borderRadius: BorderRadius.circular(height * 0.04),
-        border: Border.all(color: Colors.white70, width: 3),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.help_outline,
-          size: height * 0.3,
-          color: Colors.white,
-        ),
-      ),
     );
   }
 }

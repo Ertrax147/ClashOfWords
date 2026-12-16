@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../deck_builder/domain/saved_deck.dart';
@@ -77,21 +78,7 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: AppColors.gift.withValues(alpha: 0.18),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.card_giftcard,
-                      size: 34,
-                      color: AppColors.gift,
-                    ),
-                  ),
-                ),
+                const Center(child: CardBackStack(height: 104)),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   'Starter Loot',
@@ -173,7 +160,7 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
   }
 }
 
-/// Mini panel con el sobre provisional y cuántas cartas trae.
+/// Mini panel con el mazo inicial y cuántas cartas trae.
 class _LootPack extends StatelessWidget {
   const _LootPack({required this.count});
 
@@ -190,25 +177,7 @@ class _LootPack extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 56,
-            height: 72,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.accent, AppColors.magenta],
-              ),
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.accent.withValues(alpha: 0.5),
-                  blurRadius: 14,
-                ),
-              ],
-            ),
-            child: const Icon(Icons.style, color: AppColors.textPrimary),
-          ),
+          const CardBackStack(height: 72),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

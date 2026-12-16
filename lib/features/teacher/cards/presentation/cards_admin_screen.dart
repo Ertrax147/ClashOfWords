@@ -10,6 +10,7 @@ import '../../../catalog/domain/card_catalog.dart';
 import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import 'card_editor_dialogs.dart';
+import 'card_inspector.dart';
 
 /// Tipo de carta para filtrar la lista.
 enum _TypeFilter {
@@ -309,9 +310,21 @@ class _CardTile extends StatelessWidget {
         child: Center(child: Icon(Icons.style_outlined, size: 48)),
       ),
     );
+    // Brillo por Rarity: las comunes quedan planas, las raras brillan en el
+    // borde y las épicas y legendarias tienen reflejo holográfico.
+    final shine = switch (rarity) {
+      Rarity.common => 0.0,
+      Rarity.uncommon => 0.14,
+      Rarity.rare => 0.5,
+      Rarity.epic || Rarity.legendary => 0.6,
+      null => 0.5,
+    };
     return TiltCard(
       glow: active ? accent : AppColors.panelBorder,
       enabled: active,
+      glare: rarity != Rarity.common,
+      holo: active && (rarity == Rarity.epic || rarity == Rarity.legendary),
+      idleGlow: active ? shine : 0,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
@@ -333,6 +346,19 @@ class _CardTile extends StatelessWidget {
                     active
                         ? art
                         : ColorFiltered(colorFilter: _grey, child: art),
+                    Positioned.fill(
+                      child: Semantics(
+                        button: true,
+                        label: 'Inspect ${card.name}',
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => showCardInspector(context, entry),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -381,6 +381,9 @@ class TiltCard extends StatefulWidget {
     this.glow = AppColors.accent,
     this.radius = 12,
     this.enabled = true,
+    this.glare = true,
+    this.holo = false,
+    this.idleGlow = 0.18,
   });
 
   /// Tarjeta.
@@ -394,6 +397,16 @@ class TiltCard extends StatefulWidget {
 
   /// Si reacciona al mouse (una carta desactivada casi no).
   final bool enabled;
+
+  /// Si muestra el reflejo blanco que sigue al puntero.
+  final bool glare;
+
+  /// Si tiene reflejo holográfico (arcoíris) que se mueve con el puntero:
+  /// para las cartas épicas y legendarias.
+  final bool holo;
+
+  /// Intensidad del resplandor en reposo, de 0 (carta plana) a 1.
+  final double idleGlow;
 
   @override
   State<TiltCard> createState() => _TiltCardState();
@@ -445,7 +458,9 @@ class _TiltCardState extends State<TiltCard> {
                   borderRadius: BorderRadius.circular(widget.radius),
                   boxShadow: [
                     BoxShadow(
-                      color: widget.glow.withValues(alpha: active ? 0.6 : 0.18),
+                      color: widget.glow.withValues(
+                        alpha: active ? 0.6 : widget.idleGlow,
+                      ),
                       blurRadius: active ? 30 : 12,
                       offset: Offset(
                         active ? -_pointer.dx * 8 : 0,
@@ -457,7 +472,24 @@ class _TiltCardState extends State<TiltCard> {
                 child: Stack(
                   children: [
                     widget.child,
-                    if (active)
+                    if (widget.holo)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                widget.radius,
+                              ),
+                              backgroundBlendMode: BlendMode.overlay,
+                              gradient: _holoGradient(
+                                active ? _pointer : Offset.zero,
+                                active ? 0.5 : 0.16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (active && widget.glare)
                       Positioned.fill(
                         child: IgnorePointer(
                           child: DecoratedBox(
@@ -487,6 +519,26 @@ class _TiltCardState extends State<TiltCard> {
     );
   }
 }
+
+/// Degradado arcoíris que se desplaza con la posición del puntero, para el
+/// reflejo holográfico de las cartas épicas y legendarias.
+LinearGradient _holoGradient(Offset pointer, double alpha) => LinearGradient(
+  begin: Alignment(-1 + pointer.dx * 1.4, -1 + pointer.dy * 1.4),
+  end: Alignment(1 + pointer.dx * 1.4, 1 + pointer.dy * 1.4),
+  tileMode: TileMode.mirror,
+  stops: const [0, 0.2, 0.4, 0.6, 0.8, 1],
+  colors: [
+    for (final c in const [
+      Color(0xFFFF5EA8),
+      Color(0xFFFFD35E),
+      Color(0xFF5EFFA8),
+      Color(0xFF5ED3FF),
+      Color(0xFFA85EFF),
+      Color(0xFFFF5EA8),
+    ])
+      c.withValues(alpha: alpha),
+  ],
+);
 
 /// Ilustración de estado vacío: tres cartas en abanico con destellos, un
 /// mensaje y, si hace falta, un botón al centro.

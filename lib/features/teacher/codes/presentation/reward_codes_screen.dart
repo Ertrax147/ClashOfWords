@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../codes_providers.dart';
+import '../redemption_counts_provider.dart';
 import '../domain/reward_code.dart';
 import '../domain/reward_code_repository.dart';
 import '../domain/reward_spec.dart';
@@ -29,6 +30,7 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
     );
     if (created == null || !mounted) return;
     ref.invalidate(rewardCodesProvider);
+    ref.invalidate(rewardRedemptionCountsProvider);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text('Code ${created.code} created.')));
@@ -38,6 +40,7 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final codes = ref.watch(rewardCodesProvider);
+    final counts = ref.watch(rewardRedemptionCountsProvider).value ?? const {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -72,8 +75,10 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     itemCount: codes.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) =>
-                        _RewardCodeTile(code: codes[index]),
+                    itemBuilder: (_, index) => _RewardCodeTile(
+                      code: codes[index],
+                      redeemed: counts[codes[index].code] ?? 0,
+                    ),
                   ),
           ),
         ),
@@ -85,9 +90,12 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
 /// Un código generado, con su recompensa y el número de cuentas que pueden
 /// canjearlo.
 class _RewardCodeTile extends StatelessWidget {
-  const _RewardCodeTile({required this.code});
+  const _RewardCodeTile({required this.code, required this.redeemed});
 
   final RewardCode code;
+
+  /// Veces que ya se canjeó.
+  final int redeemed;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +120,10 @@ class _RewardCodeTile extends StatelessWidget {
           style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.2),
         ),
         subtitle: Text('$reward · $accounts'),
+        trailing: Text(
+          'Redeemed $redeemed of ${spec.maxRedemptions}',
+          style: theme.textTheme.bodyMedium,
+        ),
       ),
     );
   }

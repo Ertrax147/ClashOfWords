@@ -60,3 +60,22 @@ class DebugRedeemCodeSource implements RedeemCodeSource {
     return null;
   }
 }
+
+/// Busca el código en varias fuentes, en orden: la primera que lo conoce
+/// gana (por ejemplo, los códigos del profesor y luego los de prueba).
+class CompositeRedeemCodeSource implements RedeemCodeSource {
+  /// Crea la fuente con las [sources] a consultar.
+  const CompositeRedeemCodeSource(this.sources);
+
+  /// Fuentes, de la más a la menos prioritaria.
+  final List<RedeemCodeSource> sources;
+
+  @override
+  Future<RedeemCode?> find(String code) async {
+    for (final source in sources) {
+      final found = await source.find(code);
+      if (found != null) return found;
+    }
+    return null;
+  }
+}

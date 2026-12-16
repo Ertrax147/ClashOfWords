@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
@@ -9,6 +11,7 @@ import '../../../core/theme/rarity_colors.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
+import '../../../core/widgets/game_ui.dart' show gold;
 import '../../../core/widgets/game_widgets.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
@@ -251,44 +254,105 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                   title: 'No cards match these filters.',
                   hint: 'Try another search or clear a filter.',
                 )
-              : GridView.builder(
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.sm,
-                    left: AppSpacing.lg,
-                    right: AppSpacing.lg,
-                    bottom: AppSpacing.lg,
+              : AnimatedSwitcher(
+                  duration: AppMotion.of(context, AppMotion.standard),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.03),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
                   ),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 170,
-                    childAspectRatio: cardAspectRatio,
-                    crossAxisSpacing: AppSpacing.md,
-                    mainAxisSpacing: AppSpacing.md,
+                  // Cada combinación de filtros es una "página" distinta.
+                  child: KeyedSubtree(
+                    key: ValueKey(
+                      '$_type|$_class|$_rarity|$_show|${_query.trim()}',
+                    ),
+                    child: _albumPages(all, slots, catalog, collection),
                   ),
-                  itemCount: slots.length,
-                  itemBuilder: (context, index) {
-                    final (number, card) = slots[index];
-                    final copies = collection.copiesOf(card.id);
-                    return LayoutBuilder(
-                      builder: (context, constraints) => copies == 0
-                          ? _MissingSlot(
-                              number: number,
-                              rarity: _rarityOf(card),
-                              height: constraints.maxHeight,
-                            )
-                          : _CollectionCard(
-                              card: card,
-                              catalog: catalog,
-                              height: constraints.maxHeight,
-                              count: copies,
-                              onTap: () =>
-                                  showCardDetail(context, card, catalog),
-                            ),
-                    );
-                  },
                 ),
         ),
       ],
     );
+  }
+
+  /// Las cartas del álbum, en secciones por tipo y, dentro de cada una, de la
+  /// más común a la más rara. Cada sección lleva cuántas cartas se tienen.
+  Widget _albumPages(
+    List<GameCard> all,
+    List<(int, GameCard)> slots,
+    CardCatalog catalog,
+    Collection collection,
+  ) {
+    final slivers = <Widget>[];
+    var tileIndex = 0;
+    for (final type in _CardType.values) {
+      final inSection = slots.where((slot) => type.matches(slot.$2)).toList()
+        ..sort((a, b) {
+          final byRarity = (_rarityOf(a.$2)?.index ?? 99).compareTo(
+            _rarityOf(b.$2)?.index ?? 99,
+          );
+          return byRarity != 0 ? byRarity : a.$1.compareTo(b.$1);
+        });
+      if (inSection.isEmpty) continue;
+      final base = tileIndex;
+      final ofType = all.where(type.matches).toList();
+      final owned = ofType.where((c) => collection.copiesOf(c.id) > 0).length;
+      slivers
+        ..add(
+          SliverToBoxAdapter(
+            child: _SectionHeader(
+              label: type.label,
+              owned: owned,
+              total: ofType.length,
+            ),
+          ),
+        )
+        ..add(
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 170,
+                childAspectRatio: cardAspectRatio,
+                crossAxisSpacing: AppSpacing.md,
+                mainAxisSpacing: AppSpacing.md,
+              ),
+              delegate: SliverChildBuilderDelegate((context, i) {
+                final (number, card) = inSection[i];
+                final copies = collection.copiesOf(card.id);
+                final order = base + i;
+                return _AppearTile(
+                  order: order,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => copies == 0
+                        ? _MissingSlot(
+                            number: number,
+                            rarity: _rarityOf(card),
+                            height: constraints.maxHeight,
+                          )
+                        : _CollectionCard(
+                            card: card,
+                            catalog: catalog,
+                            height: constraints.maxHeight,
+                            count: copies,
+                            onTap: () => showCardDetail(context, card, catalog),
+                          ),
+                  ),
+                );
+              }, childCount: inSection.length),
+            ),
+          ),
+        );
+      tileIndex += inSection.length;
+    }
+    slivers.add(
+      const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+    );
+    return CustomScrollView(slivers: slivers);
   }
 }
 
@@ -527,6 +591,95 @@ class _CollectionCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Encabezado de una sección del álbum: el nombre del tipo, cuántas cartas se
+/// tienen y una barra de avance con filete dorado.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.label,
+    required this.owned,
+    required this.total,
+  });
+
+  final String label;
+  final int owned;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fraction = total == 0 ? 0.0 : owned / total;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 26,
+            decoration: BoxDecoration(
+              color: gold,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Text(label, style: theme.textTheme.titleLarge),
+          const SizedBox(width: AppSpacing.md),
+          Text(
+            '$owned / $total',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: AppColors.lavender,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Container(height: 2, color: gold.withValues(alpha: 0.25)),
+                FractionallySizedBox(
+                  widthFactor: fraction,
+                  child: Container(height: 2, color: gold),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hace aparecer una carta del álbum con un fundido y un pequeño ascenso,
+/// escalonado por su posición en la página (solo las primeras se escalonan).
+class _AppearTile extends StatelessWidget {
+  const _AppearTile({required this.order, required this.child});
+
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final delay = min(order, 14) * 28;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.of(context, Duration(milliseconds: 260 + delay)),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, 16 * (1 - value)),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }

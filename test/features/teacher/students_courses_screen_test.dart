@@ -3,7 +3,6 @@ import 'package:clash_of_words/features/teacher/courses/data/local_roster_reposi
 import 'package:clash_of_words/features/teacher/courses/domain/course.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/student_account.dart';
-import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart'
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/roster_providers.dart';
 import 'package:flutter/material.dart';

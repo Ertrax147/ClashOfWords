@@ -4,6 +4,8 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_dimens.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import '../match_controller.dart';
 import '../match_zones.dart';
@@ -54,11 +56,17 @@ class _EventOverlayState extends State<EventOverlay>
     with SingleTickerProviderStateMixin {
   static const _maxLandingHeight = 160.0;
 
+  /// Alto reservado bajo la carta para el cuadro con la frase.
+  static const _captionRoom = 140.0;
+
+  /// Fondo oscuro que tapa la mesa mientras se ve el aviso.
+  static const _scrimAlpha = 0.78;
+  static final _scrim = Colors.black.withValues(alpha: _scrimAlpha);
+
   final _cardKey = GlobalKey();
-  late final AnimationController _travel = AnimationController(
-    vsync: this,
-    duration: EventOverlay.travelTime,
-  );
+  // Se crea en initState y no al usarse: si el aviso se quita sin haber
+  // viajado, crearlo recién en dispose rompía al buscar el TickerMode.
+  late final AnimationController _travel;
   Timer? _timer;
 
   /// Si todavía espera, sin mostrar la carta, a que se vea en su Hand.
@@ -71,6 +79,10 @@ class _EventOverlayState extends State<EventOverlay>
   @override
   void initState() {
     super.initState();
+    _travel = AnimationController(
+      vsync: this,
+      duration: EventOverlay.travelTime,
+    );
     _timer = _holding
         ? Timer(EventOverlay.handHold, _endHold)
         : Timer(EventOverlay.displayTime, _close);
@@ -141,11 +153,13 @@ class _EventOverlayState extends State<EventOverlay>
     final to = _to;
     if (from != null && to != null) return _travelling(from, to);
 
-    final height = MediaQuery.sizeOf(context).height * 0.55;
+    final screen = MediaQuery.sizeOf(context);
+    // La carta deja sitio abajo para el cuadro con la frase.
+    final height = min(screen.height * 0.55, screen.height - _captionRoom);
     return GestureDetector(
       onTap: _close,
       child: Container(
-        color: Colors.black54,
+        color: _scrim,
         alignment: Alignment.center,
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.6, end: 1),
@@ -164,21 +178,41 @@ class _EventOverlayState extends State<EventOverlay>
                   height: height,
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                widget.event.caption,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+              const SizedBox(height: AppSpacing.md),
+              // La frase va en un cuadro con fondo propio: sobre la mesa se
+              // mezclaba con las cartas de atrás.
+              Container(
+                constraints: BoxConstraints(
+                  maxWidth: min(screen.width - 2 * AppSpacing.lg, 560),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Tap to continue',
-                style: TextStyle(color: Colors.white60, fontSize: 13),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.panel,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  border: Border.all(color: AppColors.panelBorder),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.event.caption,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    const Text(
+                      'Tap to continue',
+                      style: TextStyle(color: AppColors.lavender, fontSize: 14),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -206,7 +240,7 @@ class _EventOverlayState extends State<EventOverlay>
             children: [
               Positioned.fill(
                 child: ColoredBox(
-                  color: Colors.black54.withValues(alpha: 0.54 * (1 - t)),
+                  color: Colors.black.withValues(alpha: _scrimAlpha * (1 - t)),
                 ),
               ),
               Positioned(

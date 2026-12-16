@@ -179,30 +179,6 @@ class _PackView3DState extends State<PackView3D> {
     ),
   );
 
-  /// Imagen con un reflejo brillante que la barre, solo sobre sus partes
-  /// opacas.
-  Widget _shiny(String asset, double boxHeight, double bandShift) => ShaderMask(
-    blendMode: BlendMode.srcATop,
-    shaderCallback: (rect) => LinearGradient(
-      begin: Alignment(-2.4 + bandShift * 4.8, -1),
-      end: Alignment(-1.0 + bandShift * 4.8, 1),
-      colors: [
-        Colors.white.withValues(alpha: 0),
-        const Color(0xFFBFF4FF).withValues(alpha: 0.18),
-        Colors.white.withValues(alpha: 0.55),
-        const Color(0xFFFFE9B8).withValues(alpha: 0.18),
-        Colors.white.withValues(alpha: 0),
-      ],
-      stops: const [0, 0.35, 0.5, 0.65, 1],
-    ).createShader(rect),
-    child: Image.asset(
-      asset,
-      width: width,
-      height: boxHeight,
-      fit: BoxFit.fill,
-    ),
-  );
-
   /// Capas del cuerpo con paralaje: el fondo casi no se mueve, el logo se
   /// desplaza más y se agranda un poco, y los destellos aún más.
   Widget _layers(double bodyHeight, Offset tilt) => SizedBox(
@@ -272,8 +248,6 @@ class _PackView3DState extends State<PackView3D> {
     final glow = widget.glow;
     final stripHeight = height * _stripFraction;
     final bodyHeight = height - stripHeight;
-    // El reflejo depende del ángulo: se corre al inclinar el sobre.
-    final band = (0.5 + tilt.dx * 0.45 - tilt.dy * 0.15).clamp(0.0, 1.0);
 
     // Grosor: copias oscuras con la silueta del sobre, detrás de él, que se
     // ven al inclinarlo.
@@ -315,7 +289,11 @@ class _PackView3DState extends State<PackView3D> {
         ..rotateX(-tear * 0.7),
       child: Opacity(
         opacity: (1.6 - tear * 1.6).clamp(0.0, 1.0),
-        child: _shiny(_packTopAsset, stripHeight, band),
+        child: _bulged(
+          stripHeight,
+          tilt,
+          _foil(_packTopAsset, stripHeight, tilt),
+        ),
       ),
     );
 
@@ -396,6 +374,20 @@ class _PackView3DState extends State<PackView3D> {
                       top: 0,
                       height: stripHeight,
                       child: strip,
+                    ),
+                    // Línea de corte: sombra bajo la tira y marcas punteadas,
+                    // con una muesca a un lado donde empieza el rasgado.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: stripHeight - 3,
+                      height: 14,
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: (1 - tear * 2.5).clamp(0.0, 1.0),
+                          child: CustomPaint(painter: _TearLinePainter()),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -583,4 +575,43 @@ class _TearablePackState extends State<TearablePack>
       ),
     );
   }
+}
+
+/// Línea de rasgado entre la tira de arriba y el cuerpo del sobre.
+class _TearLinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Sombra suave que separa la tira del cuerpo.
+    canvas.drawRect(
+      Rect.fromLTWH(0, 3, size.width, 11),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x66000000), Color(0x00000000)],
+        ).createShader(Rect.fromLTWH(0, 3, size.width, 11)),
+    );
+    // Marcas punteadas de la perforación.
+    final dash = Paint()
+      ..color = const Color(0xCCFFFFFF)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final dark = Paint()
+      ..color = const Color(0x66000000)
+      ..strokeWidth = 1.4;
+    for (var x = size.width * 0.07; x < size.width * 0.93; x += 8) {
+      canvas.drawLine(Offset(x, 3), Offset(x + 4, 3), dark);
+      canvas.drawLine(Offset(x, 2), Offset(x + 4, 2), dash);
+    }
+    // Muesca donde empieza el rasgado.
+    final notch = Path()
+      ..moveTo(size.width * 0.02, 2)
+      ..lineTo(size.width * 0.07, -3)
+      ..lineTo(size.width * 0.07, 7)
+      ..close();
+    canvas.drawPath(notch, Paint()..color = const Color(0xAA000000));
+  }
+
+  @override
+  bool shouldRepaint(_TearLinePainter oldDelegate) => false;
 }

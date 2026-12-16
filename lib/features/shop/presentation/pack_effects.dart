@@ -130,138 +130,6 @@ class _CrimpClipper extends CustomClipper<Path> {
   bool shouldReclip(_CrimpClipper oldClipper) => oldClipper.depth != depth;
 }
 
-/// Rayos de luz que giran detrás de algo y se desvanecen hacia afuera.
-class RaysPainter extends CustomPainter {
-  /// Crea los rayos de [color] con la [rotation] (en radianes) y la
-  /// [intensity] de 0 a 1.
-  const RaysPainter({
-    required this.color,
-    required this.rotation,
-    required this.intensity,
-    this.count = 14,
-  });
-
-  /// Color de los rayos.
-  final Color color;
-
-  /// Giro actual, en radianes.
-  final double rotation;
-
-  /// Qué tan visibles son, de 0 a 1.
-  final double intensity;
-
-  /// Cantidad de rayos.
-  final int count;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (intensity <= 0) return;
-    final center = size.center(Offset.zero);
-    final radius = size.longestSide / 2;
-    final paint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          color.withValues(alpha: 0.75 * intensity),
-          color.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    final wedge = pi / count;
-    for (var i = 0; i < count; i++) {
-      final a = rotation + i * 2 * pi / count;
-      canvas.drawPath(
-        Path()
-          ..moveTo(center.dx, center.dy)
-          ..arcTo(
-            Rect.fromCircle(center: center, radius: radius),
-            a - wedge / 2,
-            wedge,
-            false,
-          )
-          ..close(),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(RaysPainter old) =>
-      old.rotation != rotation ||
-      old.intensity != intensity ||
-      old.color != color;
-}
-
-/// Chispas que salen disparadas desde el centro con un anillo de luz.
-///
-/// [progress] va de 0 (recién estalla) a 1 (ya se apagó). Las chispas son las
-/// mismas en cada cuadro: salen de un generador con semilla fija.
-class BurstPainter extends CustomPainter {
-  /// Crea el estallido de [color] con su [progress] y el [radius] máximo.
-  BurstPainter({
-    required this.progress,
-    required this.color,
-    required this.radius,
-    this.sparks = 44,
-  });
-
-  /// Avance, de 0 a 1.
-  final double progress;
-
-  /// Color dominante de las chispas.
-  final Color color;
-
-  /// Hasta dónde llegan las chispas más rápidas.
-  final double radius;
-
-  /// Cantidad de chispas.
-  final int sparks;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (progress <= 0 || progress >= 1) return;
-    final center = size.center(Offset.zero);
-    final eased = Curves.easeOutCubic.transform(progress);
-    final fade = 1 - progress;
-    // Anillo de luz.
-    canvas.drawCircle(
-      center,
-      radius * 0.2 + radius * 0.9 * eased,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2 + 8 * fade
-        ..color = Colors.white.withValues(alpha: 0.8 * fade),
-    );
-    final random = Random(11);
-    for (var i = 0; i < sparks; i++) {
-      final angle = random.nextDouble() * 2 * pi;
-      final speed = 0.35 + random.nextDouble() * 0.65;
-      final length = radius * speed * eased;
-      final position = center + Offset(cos(angle), sin(angle)) * length;
-      final tint = i.isEven ? color : Color.lerp(color, Colors.white, 0.7)!;
-      final dot = 1.5 + random.nextDouble() * 3.5;
-      // Cada chispa deja una estela corta.
-      final tail = center + Offset(cos(angle), sin(angle)) * (length * 0.8);
-      canvas
-        ..drawLine(
-          tail,
-          position,
-          Paint()
-            ..strokeWidth = dot
-            ..strokeCap = StrokeCap.round
-            ..color = tint.withValues(alpha: 0.7 * fade),
-        )
-        ..drawCircle(
-          position,
-          dot,
-          Paint()..color = tint.withValues(alpha: fade),
-        );
-    }
-  }
-
-  @override
-  bool shouldRepaint(BurstPainter old) =>
-      old.progress != progress || old.color != color;
-}
-
 /// Resplandor que late detrás de una carta boca abajo, con el color de su
 /// Rarity: avisa qué tan buena es antes de darla vuelta. Late unas veces y se
 /// queda quieto, para no mantener la pantalla ocupada para siempre.
@@ -326,4 +194,328 @@ class _PulseAuraState extends State<PulseAura>
       },
     ),
   );
+}
+
+/// Perspectiva suave de las piezas 3D (sobre y cartas).
+const _perspective = 0.0011;
+
+/// Alto relativo de la tira que se arranca de arriba del sobre.
+const _stripFraction = 0.17;
+
+/// El sobre en 3D: un cuerpo con grosor que se inclina según [tilt] y, a
+/// medida que [tear] sube de 0 a 1, su tira de arriba se arranca, se tuerce y
+/// se va, y el sobre se abre. Debajo lleva una sombra en el piso que se
+/// mueve con la inclinación.
+class PackView3D extends StatelessWidget {
+  /// Crea el sobre con el tamaño dado.
+  const PackView3D({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.tear,
+    this.tilt = Offset.zero,
+    this.glow = AppColors.primaryStart,
+  });
+
+  /// Ancho del sobre.
+  final double width;
+
+  /// Alto del sobre.
+  final double height;
+
+  /// Cuánto se arrancó la tira, de 0 a 1.
+  final double tear;
+
+  /// Inclinación hacia el puntero, de -1 a 1 en cada eje.
+  final Offset tilt;
+
+  /// Color del brillo que sale por la abertura: el de la mejor carta.
+  final Color glow;
+
+  @override
+  Widget build(BuildContext context) {
+    final stripHeight = height * _stripFraction;
+    Widget full() => SealedPack(
+      width: width,
+      height: height,
+      shine: 0.5 + tilt.dx * 0.4,
+      glow: glow,
+    );
+    // Grosor: capas oscuras detrás del sobre, que se ven al inclinarlo.
+    final slabs = [
+      for (var k = 4; k >= 1; k--)
+        Transform(
+          transform: Matrix4.translationValues(0, 0, -k * 1.6),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: Color.lerp(
+                  const Color(0xFF7A5A1C),
+                  const Color(0xFFB9852A),
+                  k / 4,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+    final body = Transform.translate(
+      offset: Offset(0, stripHeight * 0.1 * tear),
+      child: ClipRect(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1 - _stripFraction,
+          child: full(),
+        ),
+      ),
+    );
+    final strip = Transform(
+      alignment: Alignment.bottomLeft,
+      transform: Matrix4.identity()
+        ..translateByDouble(tear * width * 0.5, -tear * stripHeight * 1.2, 0, 1)
+        ..rotateZ(-tear * 0.55)
+        ..rotateX(-tear * 0.5),
+      child: Opacity(
+        opacity: (1.6 - tear * 1.6).clamp(0.0, 1.0),
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: _stripFraction,
+            child: full(),
+          ),
+        ),
+      ),
+    );
+    return SizedBox(
+      width: width,
+      height: height + 24,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          // Sombra en el piso: se mueve al lado contrario de la inclinación.
+          Positioned(
+            bottom: 0,
+            child: Transform.translate(
+              offset: Offset(-tilt.dx * 16, 0),
+              child: Container(
+                width: width * 0.8,
+                height: 14,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(40),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 18,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, _perspective)
+                ..rotateX(-tilt.dy * 0.3)
+                ..rotateY(tilt.dx * 0.4),
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final slab in slabs) Positioned.fill(child: slab),
+                    // Luz que sale por la abertura al arrancar la tira.
+                    if (tear > 0)
+                      Positioned(
+                        left: width * 0.04,
+                        right: width * 0.04,
+                        top: stripHeight - 6,
+                        height: 14,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: Colors.white.withValues(alpha: 0.9 * tear),
+                            boxShadow: [
+                              BoxShadow(
+                                color: glow.withValues(alpha: tear),
+                                blurRadius: 28 * tear,
+                                spreadRadius: 6 * tear,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: height - stripHeight,
+                      child: body,
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: stripHeight,
+                      child: strip,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sobre que el alumno abre arrastrando la tira de arriba (o con un toque).
+///
+/// Mientras se arrastra, [onProgress] avisa cuánto se arrancó; si suelta a
+/// medias, la tira vuelve. Al completarse llama a [onTorn] una sola vez. Se
+/// inclina hacia el puntero y se mece un poco mientras espera.
+class TearablePack extends StatefulWidget {
+  /// Crea el sobre.
+  const TearablePack({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.glow,
+    required this.onTorn,
+  });
+
+  /// Ancho del sobre.
+  final double width;
+
+  /// Alto del sobre.
+  final double height;
+
+  /// Color del brillo de la abertura.
+  final Color glow;
+
+  /// El sobre se terminó de abrir.
+  final VoidCallback onTorn;
+
+  @override
+  State<TearablePack> createState() => _TearablePackState();
+}
+
+class _TearablePackState extends State<TearablePack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _tearController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+  double _drag = 0;
+  Offset _tilt = Offset.zero;
+  bool _torn = false;
+  bool _dragging = false;
+
+  double get _tear => _dragging ? _drag : _tearController.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _tearController.addListener(() => setState(() {}));
+    _tearController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _finish();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tearController.dispose();
+    super.dispose();
+  }
+
+  void _finish() {
+    if (_torn) return;
+    _torn = true;
+    widget.onTorn();
+  }
+
+  /// Termina de arrancar la tira con una animación (toque o fin de arrastre).
+  void _tearOff() {
+    if (_torn) return;
+    _dragging = false;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _tearController.value = 1;
+      return;
+    }
+    _tearController.forward(from: _drag.clamp(0.0, 1.0));
+  }
+
+  void _springBack() {
+    _dragging = false;
+    _tearController.value = _drag;
+    _tearController.reverse();
+  }
+
+  void _setTilt(Offset local) => setState(
+    () => _tilt = Offset(
+      (local.dx / widget.width * 2 - 1).clamp(-1.0, 1.0),
+      (local.dy / widget.height * 2 - 1).clamp(-1.0, 1.0),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      onHover: (event) => _setTilt(event.localPosition),
+      onExit: (_) => setState(() => _tilt = Offset.zero),
+      child: Semantics(
+        button: true,
+        label: 'Sealed pack. Drag across the top to open it',
+        excludeSemantics: true,
+        onTap: _tearOff,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _tearOff,
+          onPanStart: (_) {
+            if (_torn) return;
+            _tearController.stop();
+            _dragging = true;
+            _drag = _tearController.value;
+          },
+          onPanUpdate: (details) {
+            if (_torn) return;
+            setState(() {
+              _drag = (_drag + details.delta.dx.abs() / (widget.width * 0.9))
+                  .clamp(0.0, 1.0);
+              _tilt = Offset(
+                (details.delta.dx / 12 + _tilt.dx).clamp(-1.0, 1.0),
+                _tilt.dy,
+              );
+            });
+            if (_drag >= 1) _tearOff();
+          },
+          onPanEnd: (_) {
+            if (_torn) return;
+            if (_drag >= 0.55) {
+              _tearOff();
+            } else {
+              _springBack();
+            }
+          },
+          child: PackView3D(
+            width: widget.width,
+            height: widget.height,
+            tear: _tear,
+            tilt: _tilt,
+            glow: widget.glow,
+          ),
+        ),
+      ),
+    );
+  }
 }

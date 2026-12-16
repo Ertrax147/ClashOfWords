@@ -114,26 +114,22 @@ class FlipRevealCard extends StatelessWidget {
               burst * (0.4 + 0.6 * strength),
               settled * 0.7,
             );
+            // Un solo brillo del color de la Rarity; el de las Legendary es
+            // más ancho y más fuerte.
             final shadows = <BoxShadow>[
               if (glow != null && intensity > 0)
                 BoxShadow(
-                  color: glow.withValues(alpha: 0.9 * intensity),
-                  blurRadius: 14 + 30 * intensity * (0.5 + strength / 2),
-                  spreadRadius: 1 + 6 * intensity * strength,
-                ),
-              // Un destello blanco para Epic y Legendary.
-              if (strength >= 0.85 && burst > 0)
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.6 * burst),
-                  blurRadius: 40 * burst,
+                  color: glow.withValues(alpha: 0.85 * intensity),
+                  blurRadius: 16 + 34 * intensity * (0.5 + strength / 2),
+                  spreadRadius: 1 + 8 * intensity * strength * strength,
                 ),
             ];
-            // La carta crece un poco con el destello de las más raras.
-            final pop = 1 + 0.1 * burst * strength;
+            // La carta crece un poco con el brillo de las más raras.
+            final pop = 1 + 0.08 * burst * strength;
             return Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.001)
+                ..setEntry(3, 2, 0.0011)
                 ..scaleByDouble(pop, pop, pop, 1)
                 ..rotateY(angle),
               child: DecoratedBox(
@@ -155,40 +151,23 @@ class FlipRevealCard extends StatelessWidget {
                         Positioned.fill(
                           child: PulseAura(color: glow, strength: strength),
                         ),
-                      // Rayos de luz de las legendarias.
-                      if (glow != null && strength >= 0.85 && burst > 0)
+                      // Grosor de la carta: láminas detrás de la cara, que se
+                      // ven de canto cuando gira.
+                      for (var k = 4; k >= 1; k--)
                         Positioned.fill(
-                          child: OverflowBox(
-                            maxWidth: double.infinity,
-                            maxHeight: double.infinity,
-                            child: SizedBox(
-                              width: width * 3.4,
-                              height: width * 3.4,
-                              child: CustomPaint(
-                                painter: RaysPainter(
-                                  color: glow,
-                                  rotation: value * 2.2,
-                                  intensity: burst,
-                                ),
-                              ),
+                          child: Transform(
+                            transform: Matrix4.translationValues(
+                              0,
+                              0,
+                              -k * 1.1,
                             ),
-                          ),
-                        ),
-                      // Onda de luz que se abre detrás de las cartas que
-                      // valen la pena (Rare o más).
-                      if (glow != null && strength >= 0.65 && burst > 0)
-                        Positioned.fill(
-                          child: OverflowBox(
-                            maxWidth: double.infinity,
-                            maxHeight: double.infinity,
-                            child: Container(
-                              width: width * (0.8 + 2.2 * (1 - burst)),
-                              height: width * (0.8 + 2.2 * (1 - burst)),
+                            child: DecoratedBox(
                               decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: glow.withValues(alpha: 0.8 * burst),
-                                  width: 3 + 4 * strength,
+                                borderRadius: radius,
+                                color: Color.lerp(
+                                  const Color(0xFF9C9684),
+                                  const Color(0xFFEDE7D3),
+                                  k / 4,
                                 ),
                               ),
                             ),

@@ -47,6 +47,17 @@ void main() {
     }
   }
 
+  /// Abre el sobre sellado con un toque (también se abre arrastrando la tira)
+  /// y espera a que las cartas lleguen a su lugar.
+  Future<void> tearOpen(WidgetTester tester) async {
+    final pack = find.byKey(const ValueKey('pack-sealed'));
+    if (pack.evaluate().isEmpty) return;
+    await tester.tap(pack);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 3000));
+  }
+
   group('PackOpeningView', () {
     Future<void> pumpOpening(
       WidgetTester tester, {
@@ -80,6 +91,7 @@ void main() {
     }
 
     Future<void> flip(WidgetTester tester, int index) async {
+      await tearOpen(tester);
       await tester.tap(find.byKey(ValueKey('pack-card-$index')));
       // El primer frame arranca la animación; el segundo la termina.
       await tester.pump();
@@ -162,6 +174,7 @@ void main() {
     }
 
     Future<void> flipAll(WidgetTester tester) async {
+      await tearOpen(tester);
       for (var i = 0; i < 3; i++) {
         await tester.tap(find.byKey(ValueKey('pack-card-$i')));
         await tester.pump();

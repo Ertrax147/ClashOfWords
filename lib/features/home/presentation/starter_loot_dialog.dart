@@ -82,8 +82,11 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog>
     super.dispose();
   }
 
-  void _openChest() {
+  bool _tornByDrag = false;
+
+  void _openChest({bool alreadyTorn = false}) {
     if (_phase != _Phase.chest) return;
+    _tornByDrag = alreadyTorn;
     if (AppMotion.reduced(context)) {
       setState(() => _phase = _Phase.reveal);
       return;
@@ -165,7 +168,12 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ChestHero(idle: _idle, open: _open),
+                _ChestHero(
+                  idle: _idle,
+                  open: _open,
+                  onTorn: () => _openChest(alreadyTorn: true),
+                  alreadyTorn: _tornByDrag,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   'Starter Loot',
@@ -174,7 +182,7 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog>
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Open the chest to get your first cards.',
+                  'Drag across the top of the pack, or tap Open Chest, to get your first cards.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: AppColors.lavender,
@@ -184,7 +192,7 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog>
                 _LootPack(count: _cardCount),
                 const SizedBox(height: AppSpacing.xl),
                 GradientButton(
-                  onPressed: _phase == _Phase.chest ? _openChest : null,
+                  onPressed: _phase == _Phase.chest ? () => _openChest() : null,
                   child: const Text('Open Chest'),
                 ),
               ],
@@ -196,14 +204,25 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog>
   }
 }
 
-/// El mazo-cofre con su halo. Espera flotando; al abrirse tiembla cada vez
-/// más fuerte, crece y estalla en un destello dorado con un anillo que se
-/// expande. Solo se redibuja este widget en cada cuadro.
+/// El sobre inicial con su halo. Espera meciéndose; el alumno arrastra la
+/// tira de arriba (o toca "Open Chest") y el sobre se abre dejando salir una
+/// luz dorada. Solo se redibuja este widget en cada cuadro.
 class _ChestHero extends StatelessWidget {
-  const _ChestHero({required this.idle, required this.open});
+  const _ChestHero({
+    required this.idle,
+    required this.open,
+    required this.onTorn,
+    required this.alreadyTorn,
+  });
 
   final Animation<double> idle;
   final Animation<double> open;
+
+  /// El alumno terminó de arrancar la tira arrastrando.
+  final VoidCallback onTorn;
+
+  /// Si la tira ya se arrancó con el dedo, para no volver a mostrarla entera.
+  final bool alreadyTorn;
 
   @override
   Widget build(BuildContext context) {
@@ -213,74 +232,49 @@ class _ChestHero extends StatelessWidget {
         animation: Listenable.merge([idle, open]),
         builder: (context, _) {
           final t = open.value;
-          // Temblor: crece hasta el 75 % y se frena justo antes del destello.
-          final ramp = (t / 0.75).clamp(0.0, 1.0);
-          final shake = t < 0.75 ? sin(t * 70) * 0.14 * ramp : 0.0;
-          final scale = 1 + 0.2 * Curves.easeIn.transform(ramp);
-          final bob = sin(idle.value * pi) * 5;
-          final flash = ((t - 0.65) / 0.35).clamp(0.0, 1.0);
-          final pulse = 0.25 + 0.2 * idle.value + 0.5 * ramp;
+          final pulse =
+              0.25 + 0.2 * idle.value + 0.5 * (t / 0.6).clamp(0.0, 1.0);
+          // La luz sube mientras se abre y se apaga al final.
+          final flash = sin(pi * t.clamp(0.0, 1.0));
           return Stack(
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: [
-              // Halo dorado detrás del mazo.
+              // Halo dorado detrás del sobre.
               Container(
-                width: 170,
-                height: 170,
+                width: 190,
+                height: 190,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      AppColors.gift.withValues(alpha: 0.45 * pulse),
+                      AppColors.gift.withValues(alpha: 0.4 * pulse),
                       AppColors.gift.withValues(alpha: 0),
                     ],
                   ),
                 ),
               ),
-              Transform.translate(
-                offset: Offset(0, -bob),
-                child: Transform.rotate(
-                  angle: shake,
-                  child: Transform.scale(
-                    scale: scale,
-                    child: SealedPack(
-                      width: 96,
-                      height: 138,
-                      shine: (idle.value + t * 3) % 1,
+              if (t == 0)
+                TearablePack(
+                  key: const ValueKey('loot-pack'),
+                  width: 108,
+                  height: 160,
+                  glow: AppColors.gift,
+                  onTorn: onTorn,
+                )
+              else
+                Opacity(
+                  opacity: (1 - ((t - 0.5) / 0.5)).clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(0, 36 * ((t - 0.5) / 0.5).clamp(0.0, 1.0)),
+                    child: PackView3D(
+                      width: 108,
+                      height: 160,
+                      tear: alreadyTorn ? 1 : (t / 0.5).clamp(0.0, 1.0),
+                      glow: AppColors.gift,
                     ),
                   ),
                 ),
-              ),
-              // Anillo que se expande con el destello.
-              if (flash > 0)
-                Container(
-                  width: 90 + 220 * flash,
-                  height: 90 + 220 * flash,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.gift.withValues(alpha: 1 - flash),
-                      width: 4,
-                    ),
-                  ),
-                ),
-              // Chispas que salen del cofre al abrirse.
-              if (t > 0.65)
-                IgnorePointer(
-                  child: SizedBox(
-                    width: 380,
-                    height: 380,
-                    child: CustomPaint(
-                      painter: BurstPainter(
-                        progress: ((t - 0.65) / 0.35).clamp(0.0, 0.999),
-                        color: AppColors.gift,
-                        radius: 180,
-                      ),
-                    ),
-                  ),
-                ),
-              // Destello.
               if (flash > 0)
                 IgnorePointer(
                   child: Container(
@@ -290,11 +284,11 @@ class _ChestHero extends StatelessWidget {
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
                         colors: [
-                          Colors.white.withValues(alpha: flash),
-                          AppColors.gift.withValues(alpha: 0.7 * flash),
+                          Colors.white.withValues(alpha: 0.8 * flash),
+                          AppColors.gift.withValues(alpha: 0.5 * flash),
                           AppColors.gift.withValues(alpha: 0),
                         ],
-                        stops: const [0, 0.45, 1],
+                        stops: const [0, 0.4, 1],
                       ),
                     ),
                   ),
@@ -439,9 +433,15 @@ class _LootRevealState extends State<_LootReveal>
             },
             child: SingleChildScrollView(
               controller: _scroll,
-              // Los destellos se salen un poco de cada carta.
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              // Se recorta en el borde de la lista para que las cartas que se
+              // desplazan no pasen por encima del título; el relleno deja lugar
+              // al brillo y a la etiqueta de la última fila.
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.xl + AppSpacing.md,
+              ),
               child: Wrap(
                 alignment: WrapAlignment.center,
                 spacing: AppSpacing.sm + 2,

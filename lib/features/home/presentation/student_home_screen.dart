@@ -15,6 +15,7 @@ import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../../collection/collection_providers.dart';
+import '../../deck_builder/domain/saved_deck.dart';
 import '../../collection/presentation/collection_screen.dart';
 import '../../deck_builder/presentation/deck_builder_screen.dart';
 import '../../demo/presentation/demo_setup_screen.dart';
@@ -44,8 +45,12 @@ class StudentHomeScreen extends ConsumerWidget {
     // Entrega el mazo inicial la primera vez que el estudiante entra, antes
     // de mostrarle el menú (RF-11).
     final starterDeckReady = ref.watch(starterDeckGrantProvider);
-    // Solo la primera vez hay un mazo recién entregado que mostrar.
+    // Solo la primera vez hay un mazo recién entregado que mostrar. Un estado
+    // de carga conserva el valor anterior (el mazo ya mostrado), por eso solo
+    // se actúa con un resultado nuevo: si no, al reconstruirse el proveedor
+    // (por ejemplo al cerrar sesión) el diálogo saldría otra vez.
     ref.listen(starterDeckGrantProvider, (_, next) {
+      if (next is! AsyncData<SavedDeck?>) return;
       final deck = next.value;
       if (deck != null) showStarterLootDialog(context, deck);
     });

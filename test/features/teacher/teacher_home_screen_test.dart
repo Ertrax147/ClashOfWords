@@ -65,7 +65,7 @@ void main() {
         profileProvider.overrideWith(
           (ref) => Stream.value(PlayerProfile(username: 'ana', coins: 100)),
         ),
-        starterDeckGrantProvider.overrideWith((ref) async {}),
+        starterDeckGrantProvider.overrideWith((ref) async => null),
       ],
     );
     addTearDown(container.dispose);

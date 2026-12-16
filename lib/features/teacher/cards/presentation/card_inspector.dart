@@ -8,9 +8,8 @@ import 'package:game_engine/game_engine.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
+import '../../../../core/widgets/card_back.dart';
 import '../../../catalog/domain/card_catalog.dart';
-import '../../../match/presentation/card_text.dart';
-import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 
 /// Abre la carta [entry] agrandada al centro, con el fondo borroso, como el
@@ -124,12 +123,15 @@ class _CardInspectorState extends State<_CardInspector> {
                                 ? Transform(
                                     alignment: Alignment.center,
                                     transform: Matrix4.rotationY(math.pi),
-                                    child: _Back(
-                                      entry: widget.entry,
+                                    child: _Front(
+                                      asset: cardBackAsset,
                                       accent: accent,
                                     ),
                                   )
-                                : _Front(entry: widget.entry, accent: accent),
+                                : _Front(
+                                    asset: widget.entry.imageAsset,
+                                    accent: accent,
+                                  ),
                           ),
                         ),
                       );
@@ -154,9 +156,10 @@ class _CardInspectorState extends State<_CardInspector> {
 }
 
 class _Front extends StatelessWidget {
-  const _Front({required this.entry, required this.accent});
+  const _Front({required this.asset, required this.accent});
 
-  final CatalogEntry entry;
+  /// Imagen de la cara: el arte de la carta o el dorso oficial.
+  final String asset;
   final Color accent;
 
   @override
@@ -168,7 +171,7 @@ class _Front extends StatelessWidget {
     child: ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: Image.asset(
-        entry.imageAsset,
+        asset,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => const ColoredBox(
           color: AppColors.input,
@@ -177,113 +180,4 @@ class _Front extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _Back extends StatelessWidget {
-  const _Back({required this.entry, required this.accent});
-
-  final CatalogEntry entry;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final card = entry.card;
-    final facts = cardFacts(card);
-    final abilities = cardAbilityLines(card);
-    final description = entry.meta.description.trim();
-    final translation = entry.meta.translation.trim();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2C2450), Color(0xFF14102A)],
-        ),
-        border: Border.all(color: accent, width: 4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: ClipRect(
-          child: SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  card.name,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: AppSpacing.sm,
-                  children: [
-                    TagChip(label: cardTypeLabel(card), color: gold),
-                    TagChip(label: cardRarityLabel(card), color: accent),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const GoldRule(),
-                const SizedBox(height: AppSpacing.sm),
-                for (final (label, value) in facts)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        Text(
-                          label.toUpperCase(),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: gold,
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(value, style: theme.textTheme.titleSmall),
-                      ],
-                    ),
-                  ),
-                if (abilities.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'ABILITIES',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: gold,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  for (final line in abilities)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('◆ $line', style: theme.textTheme.bodyMedium),
-                    ),
-                ],
-                if (description.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    description,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.lavender,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-                if (translation.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    translation,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.lavender,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

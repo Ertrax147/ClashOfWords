@@ -1,5 +1,36 @@
 import 'package:game_engine/game_engine.dart';
 
+/// Datos de una carta que el motor no usa y que edita el profesor (CU-02):
+/// descripción, traducción al español de la habilidad y audio.
+class CardMeta {
+  /// Crea los datos; lo que no se dio queda vacío.
+  const CardMeta({
+    this.description = '',
+    this.translation = '',
+    this.audio = '',
+  });
+
+  /// Descripción de la carta, en inglés.
+  final String description;
+
+  /// Traducción al español de la habilidad (ventana emergente del alumno).
+  final String translation;
+
+  /// Audio de pronunciación: ruta de un asset o dirección web.
+  final String audio;
+
+  /// Copia con algunos datos cambiados.
+  CardMeta copyWith({
+    String? description,
+    String? translation,
+    String? audio,
+  }) => CardMeta(
+    description: description ?? this.description,
+    translation: translation ?? this.translation,
+    audio: audio ?? this.audio,
+  );
+}
+
 /// Carta del catálogo junto con su imagen.
 class CatalogEntry {
   /// Crea una entrada con la [card] y la ruta de su [imageAsset]. Por
@@ -8,6 +39,8 @@ class CatalogEntry {
     required this.card,
     required this.imageAsset,
     this.active = true,
+    this.meta = const CardMeta(),
+    this.custom = false,
   });
 
   /// Carta tal como la entiende el motor del juego.
@@ -20,11 +53,24 @@ class CatalogEntry {
   /// entran en un mazo. El profesor puede desactivarla desde el panel (CU-02).
   final bool active;
 
-  /// Copia de la entrada con [active] cambiado.
-  CatalogEntry copyWith({bool? active}) => CatalogEntry(
-    card: card,
-    imageAsset: imageAsset,
+  /// Descripción, traducción y audio de la carta.
+  final CardMeta meta;
+
+  /// Si la creó el profesor en el panel, en vez de venir de `cards.json`.
+  final bool custom;
+
+  /// Copia de la entrada con algunos datos cambiados.
+  CatalogEntry copyWith({
+    GameCard? card,
+    String? imageAsset,
+    bool? active,
+    CardMeta? meta,
+  }) => CatalogEntry(
+    card: card ?? this.card,
+    imageAsset: imageAsset ?? this.imageAsset,
     active: active ?? this.active,
+    meta: meta ?? this.meta,
+    custom: custom,
   );
 }
 

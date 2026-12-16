@@ -1,5 +1,6 @@
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
+import 'package:clash_of_words/features/catalog/data/models/card_model.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/catalog/domain/catalog_admin_repository.dart';
 import 'package:clash_of_words/features/teacher/cards/presentation/cards_admin_screen.dart';
@@ -14,9 +15,22 @@ class _MemoryAdmin implements CatalogAdminRepository {
   @override
   Future<Map<String, CardOverride>> overrides() async => Map.of(saved);
 
+  final custom = <Map<String, dynamic>>[];
+
   @override
   Future<void> setActive(String cardId, {required bool active}) async =>
       saved[cardId] = CardOverride(active: active);
+
+  @override
+  Future<void> saveOverride(String cardId, CardOverride change) async =>
+      saved[cardId] = (saved[cardId] ?? const CardOverride()).merge(change);
+
+  @override
+  Future<List<Map<String, dynamic>>> customCards() async => List.of(custom);
+
+  @override
+  Future<void> addCustomCard(Map<String, dynamic> card) async =>
+      custom.add(card);
 }
 
 void main() {
@@ -42,9 +56,14 @@ void main() {
           final overrides = await ref
               .watch(catalogAdminRepositoryProvider)
               .overrides();
+          final custom = await ref
+              .watch(catalogAdminRepositoryProvider)
+              .customCards();
           return CardCatalog([
             for (final entry in base.entries)
               entry.copyWith(active: overrides[entry.card.id]?.active),
+            for (final json in custom)
+              CardModel.fromJson(json).toEntry('assets/cards'),
           ]);
         }),
       ],
@@ -108,5 +127,90 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Switch), findsOneWidget);
+  });
+
+  testWidgets('Edit opens the editor and saves the new name (CU-02)', (
+    tester,
+  ) async {
+    final screen = await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.edit_outlined).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Spanish translation'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('edit-name-field')),
+      'Renamed Card',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('edit-translation-field')),
+      'Carta renombrada',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
+    await tester.pumpAndSettle();
+
+    final saved = screen.admin.saved.values.single;
+    expect(saved.name, 'Renamed Card');
+    expect(saved.translation, 'Carta renombrada');
+    expect(find.text('Card saved.'), findsOneWidget);
+  });
+
+  testWidgets('an Initial Effect has no description field (CU-02)', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('cards-search-field')),
+      'Recycle',
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.edit_outlined).first);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('edit-name-field')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('edit-translation-field')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('edit-audio-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-description-field')), findsNothing);
+  });
+
+  testWidgets('New card creates a Creature that shows in the list', (
+    tester,
+  ) async {
+    final screen = await pumpScreen(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'New card'));
+    await tester.pumpAndSettle();
+    // Sin Initial Effect entre los tipos que se pueden crear.
+    expect(find.text('Initial Effect'), findsNothing);
+    await tester.enterText(
+      find.byKey(const ValueKey('new-card-name')),
+      'Mighty Pencil',
+    );
+    await tester.tap(find.byKey(const ValueKey('new-card-class')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Smart').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create card'));
+    await tester.pumpAndSettle();
+
+    expect(screen.admin.custom.single['name'], 'Mighty Pencil');
+    expect(screen.admin.custom.single['class'], 'Smart');
+    expect(find.text('Card created.'), findsOneWidget);
+    expect(find.textContaining('423 cards'), findsOneWidget);
+  });
+
+  testWidgets('New card explains what is missing', (tester) async {
+    final screen = await pumpScreen(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'New card'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create card'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a name.\nChoose a Class.'), findsOneWidget);
+    expect(screen.admin.custom, isEmpty);
   });
 }

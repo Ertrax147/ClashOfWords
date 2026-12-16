@@ -1,11 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_logo.dart';
+import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
-import 'teacher_login_screen.dart';
+import 'role_selector.dart';
+import 'teacher_login_form.dart';
 
 /// Login del estudiante: solo con un nombre de usuario, sin datos
 /// personales, recordado en la tablet (RF-01, RNF-05).
+///
+/// Las pestañas "Student / Teacher" cambian el formulario dentro de la misma
+/// tarjeta, sin cambiar de pantalla. Los dos formularios quedan montados uno
+/// sobre otro: la tarjeta mide lo del más alto y no cambia de tamaño al
+/// pasar de una pestaña a otra; solo se funden uno en el otro.
 class StudentLoginScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const StudentLoginScreen({super.key});
@@ -16,11 +29,16 @@ class StudentLoginScreen extends ConsumerStatefulWidget {
 
 class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
   final _usernameController = TextEditingController();
+  final _usernameFocus = FocusNode();
+  final _emailFocus = FocusNode();
   bool _submitting = false;
+  LoginRole _role = LoginRole.student;
 
   @override
   void dispose() {
     _usernameController.dispose();
+    _usernameFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -34,58 +52,173 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
         .signInStudent(_usernameController.text);
   }
 
+  void _selectRole(LoginRole role) {
+    if (role == _role) return;
+    setState(() => _role = role);
+    // El formulario que se muestra recibe el foco una vez que deja de estar
+    // excluido, en el cuadro siguiente.
+    final target = role == LoginRole.student ? _usernameFocus : _emailFocus;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.requestFocus();
+    });
+  }
+
+  /// Muestra [form] o lo oculta fundiéndolo, sin quitarlo del árbol para
+  /// que siga ocupando su alto. El oculto no recibe toques, foco ni lector
+  /// de pantalla.
+  Widget _tabBody({required bool visible, required Widget form}) {
+    return ExcludeFocus(
+      excluding: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            duration: AppMotion.of(context, AppMotion.standard),
+            curve: AppMotion.curve,
+            opacity: visible ? 1 : 0,
+            child: form,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _studentForm() {
+    return Column(
+      key: const ValueKey('student-form'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Enter the username your teacher gave you.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _usernameController,
+          focusNode: _usernameFocus,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'Username',
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        GradientButton(
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Sign In'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    final theme = Theme.of(context);
+    final cardBody = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: AppPanel(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Welcome back',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Choose your role to continue',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppColors.lavender,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            RoleSelector(role: _role, onChanged: _selectRole),
+            const SizedBox(height: AppSpacing.lg),
+            // El Stack mide lo del formulario más alto, así que la tarjeta
+            // no cambia de alto al cambiar de pestaña. Si el formulario del
+            // profesor cambia (error, código), AnimatedSize suaviza el salto.
+            AnimatedSize(
+              duration: AppMotion.of(context, AppMotion.standard),
+              curve: AppMotion.curve,
+              alignment: Alignment.topCenter,
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  const Text(
-                    'Clash of Words',
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  _tabBody(
+                    visible: _role == LoginRole.student,
+                    form: _studentForm(),
                   ),
-                  const SizedBox(height: 24),
-                  const Text('Enter the username your teacher gave you.'),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _usernameController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                      border: OutlineInputBorder(),
+                  _tabBody(
+                    visible: _role == LoginRole.teacher,
+                    form: TeacherLoginForm(
+                      key: const ValueKey('teacher-form'),
+                      emailFocusNode: _emailFocus,
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _submitting ? null : _submit,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    child: const Text('Enter'),
-                  ),
-                  const SizedBox(height: 24),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const TeacherLoginScreen(),
-                      ),
-                    ),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    child: const Text("I'm a teacher"),
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+
+    // La tarjeta entra una sola vez: se funde y sube un poco (300 ms).
+    final card = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.of(context, AppMotion.enter),
+      curve: AppMotion.enterCurve,
+      child: cardBody,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 16), child: child),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: AppBackground(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 720;
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: wide
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 260,
+                              child: AppLogo(size: 120),
+                            ),
+                            const SizedBox(width: AppSpacing.xxl),
+                            Flexible(child: card),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AppLogo(size: 72),
+                            const SizedBox(height: 24),
+                            card,
+                          ],
+                        ),
+                ),
+              );
+            },
           ),
         ),
       ),

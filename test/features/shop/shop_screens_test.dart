@@ -1,11 +1,13 @@
 import 'dart:math';
 
 import 'package:clash_of_words/core/connectivity/connectivity_service.dart';
+import 'package:clash_of_words/core/widgets/card_back.dart';
 import 'package:clash_of_words/features/auth/auth_providers.dart';
 import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
+import 'package:clash_of_words/features/match/presentation/widgets/card_view.dart';
 import 'package:clash_of_words/features/shop/domain/redeem_code.dart';
 import 'package:clash_of_words/features/shop/presentation/pack_opening_screen.dart';
 import 'package:clash_of_words/features/shop/presentation/redeem_dialog.dart';
@@ -87,13 +89,13 @@ void main() {
     testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
       await pumpOpening(tester);
 
-      expect(find.byIcon(Icons.help_outline), findsNWidgets(3));
-      expect(find.byType(Image), findsNothing);
+      expect(find.byType(CardBackImage), findsNWidgets(3));
+      expect(find.byType(CardView), findsNothing);
 
       await flip(tester, 0);
 
-      expect(find.byIcon(Icons.help_outline), findsNWidgets(2));
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(CardBackImage), findsNWidgets(2));
+      expect(find.byType(CardView), findsOneWidget);
     });
 
     testWidgets('shows the result and buttons once all are flipped', (
@@ -252,10 +254,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'ONCE');
       await tester.tap(find.text('Claim Reward'));
       await pumpUntil(tester, find.textContaining('Reward claimed'));
+      // La ventana anima su alto al aparecer el aviso; el botón se puede
+      // tocar cuando termina.
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.enterText(find.byType(TextField), 'ONCE');
       await tester.tap(find.text('Claim Reward'));
       await pumpUntil(tester, find.text('You already redeemed this code.'));
       expect(find.text('You already redeemed this code.'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
 
       connectivity.online = false;
       await tester.enterText(find.byType(TextField), 'COINS50');

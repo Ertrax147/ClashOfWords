@@ -2,15 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/coins_chip.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/filter_dropdown.dart';
+import '../../../core/widgets/gradient_button.dart';
+import '../../../core/widgets/hover_lift.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../collection/collection_providers.dart';
 import '../../collection/domain/collection.dart';
 import '../../match/presentation/widgets/card_view.dart';
+import '../../profile/profile_providers.dart';
 import '../deck_providers.dart';
 import '../domain/collection_limit.dart';
 import '../domain/saved_deck.dart';
 import 'deck_builder_controller.dart';
+import 'deck_panel_widgets.dart';
+import 'flying_card.dart';
+import 'saved_decks_dialog.dart';
 
 enum _CardType {
   creature('Creatures'),
@@ -51,6 +65,10 @@ String _capitalized(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 
 /// Pantalla para armar y guardar un mazo (RF-03).
+///
+/// A la izquierda, las cartas de la colección con búsqueda y filtros; a la
+/// derecha, el panel del mazo con su contador, el Initial Effect y la lista
+/// de cartas elegidas.
 class DeckBuilderScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const DeckBuilderScreen({super.key});
@@ -63,7 +81,11 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
   _CardType? _type;
   CardClass? _class;
   Rarity? _rarity;
+  String _query = '';
   final _nameController = TextEditingController();
+
+  /// Marca el panel del mazo, para saber adónde vuela la carta que se agrega.
+  final _deckPanelKey = GlobalKey();
 
   @override
   void initState() {
@@ -84,11 +106,11 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     if (_type != null && !_type!.matches(card)) return false;
     if (_class != null && !_hasClass(card, _class!)) return false;
     if (_rarity != null && _rarityOf(card) != _rarity) return false;
-    return true;
+    final query = _query.trim().toLowerCase();
+    return query.isEmpty || card.name.toLowerCase().contains(query);
   }
 
-  /// Muestra [message] abajo, sin tapar el panel del mazo (donde están los
-  /// botones de guardar y las reglas).
+  /// Muestra [message] abajo, sin tapar el panel del mazo.
   void _showMessage(String message) {
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
     final panelWidth = compact ? 300.0 : 360.0;
@@ -97,15 +119,24 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(16, 0, panelWidth + 16, 16),
+          margin: EdgeInsets.only(
+            left: AppSpacing.lg,
+            right: panelWidth + 2 * AppSpacing.lg,
+            bottom: AppSpacing.lg,
+          ),
         ),
       );
   }
 
   /// Agrega [card] al mazo si está en la [collection], o explica por qué no
-  /// se puede (RF-03, CU-05).
-  void _add(GameCard card, Collection collection) {
+  /// se puede (RF-03, CU-05). Si se agrega y se conoce de dónde salió
+  /// ([from]), la carta vuela hacia el panel del mazo.
+  void _add(
+    GameCard card,
+    Collection collection,
+    CardCatalog catalog, {
+    Rect? from,
+  }) {
     final limit = explainCollectionLimit(
       card,
       ref.read(deckBuilderProvider),
@@ -116,18 +147,30 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       return;
     }
     final reason = ref.read(deckBuilderProvider.notifier).add(card);
-    if (reason != null) _showMessage(reason);
+    if (reason != null) {
+      _showMessage(reason);
+    } else if (from != null) {
+      _fly(card, catalog, from);
+    }
   }
 
-  /// Guarda el mazo, o dice qué regla le falta cumplir si todavía no es
-  /// válido: el botón no se apaga en silencio.
-  void _saveOrExplain(SavedDeck deck, List<DeckIssue> issues) {
-    if (issues.isEmpty) {
-      _save(deck);
-      return;
-    }
-    final more = issues.length > 1 ? ' (${issues.length - 1} more)' : '';
-    _showMessage('Cannot save yet: ${explainDeckIssue(issues.first)}$more');
+  /// Lanza la copia de [card] desde [from] hasta el panel del mazo.
+  void _fly(GameCard card, CardCatalog catalog, Rect from) {
+    if (AppMotion.reduced(context)) return;
+    final box = _deckPanelKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) return;
+    final panel = box.localToGlobal(Offset.zero) & box.size;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => FlyingCard(
+        card: card,
+        catalog: catalog,
+        from: from,
+        to: Offset(panel.center.dx, panel.top + 72),
+        onDone: entry.remove,
+      ),
+    );
+    Overlay.of(context).insert(entry);
   }
 
   Future<void> _save(SavedDeck deck) async {
@@ -161,72 +204,94 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     });
     final catalogState = ref.watch(catalogProvider);
     final collectionState = ref.watch(collectionProvider);
+    final coins = ref.watch(profileProvider).value?.coins;
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
     final loaded = catalogState.value;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1B2636),
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Deck Builder'),
-        backgroundColor: const Color(0xFF111A27),
         toolbarHeight: compact ? 44 : null,
         // En pantallas bajas los botones del mazo van arriba, donde no
         // quitan espacio al panel.
-        actions: compact && loaded != null
-            ? [..._deckButtons(loaded, compact: true), const SizedBox(width: 8)]
-            : null,
+        actions: loaded == null
+            ? null
+            : [
+                ..._topButtons(loaded, compact: compact),
+                if (!compact) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  CoinsChip(coins: coins),
+                ],
+                const SizedBox(width: AppSpacing.md),
+              ],
       ),
-      body: catalogState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Text(
-            'Could not load the cards: $error',
-            style: const TextStyle(color: Colors.redAccent),
-          ),
-        ),
-        data: (catalog) => collectionState.when(
+      body: AppBackground(
+        child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
             child: Text(
-              'Could not load your collection: $error',
-              style: const TextStyle(color: Colors.redAccent),
+              'Could not load the cards: $error',
+              style: const TextStyle(color: AppColors.error),
             ),
           ),
-          data: (collection) => Row(
-            children: [
-              Expanded(child: _buildCatalogPanel(catalog, collection, compact)),
-              _buildDeckPanel(catalog, collection, compact),
-            ],
+          data: (catalog) => collectionState.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Center(
+              child: Text(
+                'Could not load your collection: $error',
+                style: const TextStyle(color: AppColors.error),
+              ),
+            ),
+            data: (collection) => Row(
+              children: [
+                Expanded(
+                  child: _buildCatalogPanel(catalog, collection, compact),
+                ),
+                _buildDeckPanel(catalog, collection, compact),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// Botones del mazo: Mis mazos, Nuevo y Guardar.
-  List<Widget> _deckButtons(CardCatalog catalog, {required bool compact}) {
-    final deck = ref.watch(deckBuilderProvider);
+  /// Botones de arriba: Mis mazos y Nuevo; en pantallas bajas, también Save.
+  List<Widget> _topButtons(CardCatalog catalog, {required bool compact}) {
     final notifier = ref.read(deckBuilderProvider.notifier);
-    final issues = deck.issuesIn(catalog);
+    void openDecks() => showSavedDecksDialog(context, catalog);
+    if (!compact) {
+      return [
+        TextButton.icon(
+          icon: const Icon(Icons.folder_open),
+          label: const Text('My decks'),
+          onPressed: openDecks,
+        ),
+        TextButton.icon(
+          icon: const Icon(Icons.note_add_outlined),
+          label: const Text('New deck'),
+          onPressed: notifier.clear,
+        ),
+      ];
+    }
+    final deck = ref.watch(deckBuilderProvider);
+    final valid = deck.issuesIn(catalog).isEmpty;
     return [
       IconButton(
         tooltip: 'My decks',
         icon: const Icon(Icons.folder_open),
-        onPressed: () => showDialog<void>(
-          context: context,
-          builder: (_) => _SavedDecksDialog(catalog: catalog),
-        ),
+        onPressed: openDecks,
       ),
       IconButton(
         tooltip: 'New deck',
         icon: const Icon(Icons.note_add_outlined),
         onPressed: notifier.clear,
       ),
-      if (!compact) const Spacer(),
       FilledButton.icon(
         icon: const Icon(Icons.save),
         label: const Text('Save'),
-        onPressed: () => _saveOrExplain(deck, issues),
+        onPressed: valid ? () => _save(deck) : null,
       ),
     ];
   }
@@ -251,6 +316,16 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final cards = owned.where(_passesFilters).toList();
 
     final filters = <Widget>[
+      SizedBox(
+        width: 220,
+        child: TextField(
+          onChanged: (value) => setState(() => _query = value),
+          decoration: const InputDecoration(
+            hintText: 'Search by name',
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+      ),
       ChoiceChip(
         label: const Text('All'),
         selected: _type == null,
@@ -262,10 +337,9 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
           selected: _type == type,
           onSelected: (_) => setState(() => _type = type),
         ),
-      DropdownButton<CardClass?>(
+      FilterDropdown<CardClass?>(
         value: _class,
-        hint: const Text('Class'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Class',
         items: [
           const DropdownMenuItem(child: Text('Any Class')),
           for (final cardClass in classes)
@@ -273,10 +347,9 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      DropdownButton<Rarity?>(
+      FilterDropdown<Rarity?>(
         value: _rarity,
-        hint: const Text('Rarity'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Rarity',
         items: [
           const DropdownMenuItem(child: Text('Any Rarity')),
           for (final rarity in Rarity.values)
@@ -289,14 +362,16 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       ),
       Text(
         '${cards.length} cards',
-        style: const TextStyle(color: Colors.white54),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
       ),
     ];
 
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.all(compact ? 6 : 12),
+          padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.lg),
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
           child: compact
@@ -306,46 +381,57 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
                     children: [
                       for (final filter in filters)
                         Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
                           child: filter,
                         ),
                     ],
                   ),
                 )
               : Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: filters,
                 ),
         ),
         Expanded(
           child: cards.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No cards match these filters.',
-                    style: TextStyle(color: Colors.white54),
-                  ),
+              ? const EmptyState(
+                  title: 'No cards match these filters.',
+                  hint: 'Try another search or clear a filter.',
                 )
               : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.sm,
+                    left: AppSpacing.lg,
+                    right: AppSpacing.lg,
+                    bottom: AppSpacing.lg,
+                  ),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 150,
                     childAspectRatio: cardAspectRatio,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
+                    crossAxisSpacing: AppSpacing.md,
+                    mainAxisSpacing: AppSpacing.md,
                   ),
                   itemCount: cards.length,
                   itemBuilder: (context, index) {
                     final card = cards[index];
-                    final count = card is InitialEffect
+                    final isInitial = card is InitialEffect;
+                    final count = isInitial
                         ? (deck.initialEffectId == card.id ? 1 : 0)
                         : deck.copiesOf(card.id);
+                    final limit = isInitial
+                        ? 1
+                        : collection
+                              .copiesOf(card.id)
+                              .clamp(0, DeckRules.maxCopies);
                     return _GridCard(
                       card: card,
                       catalog: catalog,
                       count: count,
-                      onAdd: () => _add(card, collection),
+                      limit: limit,
+                      onAdd: (from) =>
+                          _add(card, collection, catalog, from: from),
                     );
                   },
                 ),
@@ -362,8 +448,6 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final deck = ref.watch(deckBuilderProvider);
     final notifier = ref.read(deckBuilderProvider.notifier);
     final issues = deck.issuesIn(catalog);
-    final count = deck.cardCount;
-    final sizeOk = count >= DeckRules.minCards && count <= DeckRules.maxCards;
     final initialEffect = deck.initialEffectIn(catalog);
     final entries =
         [
@@ -375,9 +459,32 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
           return byType != 0 ? byType : a.card.name.compareTo(b.card.name);
         });
 
+    int copiesOf(_CardType type) => entries
+        .where((e) => type.matches(e.card))
+        .fold(0, (sum, e) => sum + e.copies);
+
+    // La lista va agrupada por tipo, con un encabezado por grupo.
+    final rows = <Widget>[];
+    _CardType? current;
+    for (final entry in entries) {
+      final type = _CardType.values[_typeIndex(entry.card)];
+      if (type != current) {
+        current = type;
+        rows.add(DeckSectionHeader(label: type.label, copies: copiesOf(type)));
+      }
+      rows.add(
+        DeckRow(
+          card: entry.card,
+          copies: entry.copies,
+          onAdd: () => _add(entry.card, collection, catalog),
+          onRemove: () => notifier.remove(entry.card),
+        ),
+      );
+    }
+
     // En pantallas bajas todo el panel se desplaza, con la lista de cartas
     // incluida, en vez de dejar sin espacio a lo de abajo.
-    Widget scroll(List<Widget> children) => compact
+    Widget layout(List<Widget> children) => compact
         ? SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,145 +495,121 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: children,
           );
-    final rows = [
-      for (final entry in entries)
-        _DeckRow(
-          card: entry.card,
-          copies: entry.copies,
-          onAdd: () => _add(entry.card, collection),
-          onRemove: () => notifier.remove(entry.card),
-        ),
-    ];
-    final slotHeight = compact ? 56.0 : 88.0;
 
-    return Container(
-      width: compact ? 300 : 360,
-      color: const Color(0xFF111A27),
-      padding: EdgeInsets.all(compact ? 8 : 16),
-      child: scroll([
-        TextField(
-          controller: _nameController,
-          onChanged: notifier.rename,
-          decoration: const InputDecoration(
-            labelText: 'Deck name',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          '$count / ${DeckRules.maxCards} cards',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: sizeOk ? Colors.lightGreenAccent : Colors.amberAccent,
-          ),
-        ),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          value: (count / DeckRules.maxCards).clamp(0, 1),
-          color: sizeOk ? Colors.lightGreenAccent : Colors.amberAccent,
-        ),
-        // En pantallas bajas la lista de reglas queda al final del panel, así
-        // que la primera que falla se ve aquí, junto al contador.
-        if (compact && issues.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              explainDeckIssue(issues.first),
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+    final theme = Theme.of(context);
+    final slotHeight = compact ? 56.0 : 88.0;
+    final empty = Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+      child: Text(
+        'Tap a card to add it.',
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
+      ),
+    );
+    final margin = compact ? AppSpacing.sm : AppSpacing.md;
+
+    return SizedBox(
+      key: _deckPanelKey,
+      width: (compact ? 300.0 : 360.0) + margin,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(0, margin, margin, margin),
+        child: AppPanel(
+          padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
+          child: layout([
+            TextField(
+              controller: _nameController,
+              onChanged: notifier.rename,
+              decoration: const InputDecoration(
+                labelText: 'Deck name',
+                isDense: true,
+              ),
             ),
-          ),
-        if (!compact) ...[
-          const SizedBox(height: 4),
-          Text(
-            'From ${DeckRules.minCards} to ${DeckRules.maxCards} cards, up '
-            'to ${DeckRules.maxCopies} copies of each, plus 1 Initial '
-            'Effect.',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            initialEffect == null
-                ? EmptyCardSlot(
-                    height: slotHeight,
-                    label: compact ? null : 'Initial\nEffect',
-                  )
-                : CardView(
-                    card: initialEffect,
-                    catalog: catalog,
-                    height: slotHeight,
-                  ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: initialEffect == null
-                  ? const Text(
-                      'Pick one with the Initial Effects filter.',
-                      style: TextStyle(color: Colors.white70),
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            initialEffect.name,
-                            style: const TextStyle(color: Colors.white),
+            const SizedBox(height: AppSpacing.md),
+            DeckProgress(count: deck.cardCount),
+            if (!compact) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'From ${DeckRules.minCards} to ${DeckRules.maxCards} cards, '
+                'up to ${DeckRules.maxCopies} copies of each, plus 1 Initial '
+                'Effect.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.lavender,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            DeckTypeSummary(
+              creatures: copiesOf(_CardType.creature),
+              items: copiesOf(_CardType.item),
+              effects: copiesOf(_CardType.effect),
+            ),
+            DeckHints(hints: [for (final issue in issues) deckHint(issue)]),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                InitialEffectSlot(
+                  height: slotHeight,
+                  catalog: catalog,
+                  effect: initialEffect,
+                  onPick: () => setState(() => _type = _CardType.initialEffect),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: initialEffect == null
+                      ? Text(
+                          'Initial Effect: tap the slot to pick one.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.lavender,
                           ),
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Initial Effect',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: AppColors.lavender,
+                                    ),
+                                  ),
+                                  Text(
+                                    initialEffect.name,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove Initial Effect',
+                              icon: const Icon(Icons.close),
+                              onPressed: () => notifier.remove(initialEffect),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: 'Remove Initial Effect',
-                          icon: const Icon(Icons.close),
-                          onPressed: () => notifier.remove(initialEffect),
-                        ),
-                      ],
-                    ),
+                ),
+              ],
             ),
-          ],
+            const Divider(height: AppSpacing.xl),
+            if (compact)
+              if (entries.isEmpty) empty else ...rows
+            else
+              Expanded(
+                child: entries.isEmpty
+                    ? Center(child: empty)
+                    : ListView(children: rows),
+              ),
+            if (!compact) ...[
+              const SizedBox(height: AppSpacing.md),
+              GradientButton(
+                onPressed: issues.isEmpty ? () => _save(deck) : null,
+                child: const Text('Save deck'),
+              ),
+            ],
+          ]),
         ),
-        const Divider(height: 24),
-        if (compact)
-          if (entries.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Tap a card to add it.',
-                style: TextStyle(color: Colors.white54),
-              ),
-            )
-          else
-            ...rows
-        else
-          Expanded(
-            child: entries.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Tap a card to add it.',
-                      style: TextStyle(color: Colors.white54),
-                    ),
-                  )
-                : ListView(children: rows),
-          ),
-        const Divider(height: 24),
-        if (issues.isEmpty)
-          const Text(
-            'This deck follows all the rules.',
-            style: TextStyle(color: Colors.lightGreenAccent),
-          )
-        else
-          for (final issue in issues)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                explainDeckIssue(issue),
-                style: const TextStyle(color: Colors.redAccent),
-              ),
-            ),
-        if (!compact) ...[
-          const SizedBox(height: 8),
-          Row(children: _deckButtons(catalog, compact: false)),
-        ],
-      ]),
+      ),
     );
   }
 
@@ -535,190 +618,111 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
 }
 
 /// Carta del catálogo en la grilla: un toque la agrega al mazo.
+///
+/// Arriba lleva cuántas copias van en el mazo sobre las que se pueden poner
+/// ("1/3"); al llegar al máximo se ve apagada. Sube al pasar el mouse o al
+/// enfocarla con el teclado.
 class _GridCard extends StatelessWidget {
   const _GridCard({
     required this.card,
     required this.catalog,
     required this.count,
+    required this.limit,
     required this.onAdd,
   });
 
   final GameCard card;
   final CardCatalog catalog;
   final int count;
-  final VoidCallback onAdd;
+
+  /// Copias que se pueden poner: las del mazo hasta 3 o las de la colección.
+  final int limit;
+
+  /// Se tocó la carta; recibe dónde está en pantalla, para animar su viaje.
+  final ValueChanged<Rect?> onAdd;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isInitial = card is InitialEffect;
+    final maxed = !isInitial && count >= limit;
+
     return LayoutBuilder(
-      builder: (context, constraints) => Stack(
-        children: [
-          CardView(
-            card: card,
-            catalog: catalog,
-            height: constraints.maxHeight,
-            highlighted: count > 0,
-            onTap: onAdd,
-          ),
-          if (count > 0)
-            Positioned(
-              top: 4,
-              right: 4,
-              child: CircleAvatar(
-                radius: 13,
-                backgroundColor: Colors.amberAccent,
-                child: Text(
-                  card is InitialEffect ? '✓' : '$count',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                  ),
+      builder: (context, constraints) {
+        void tap() {
+          final box = context.findRenderObject();
+          onAdd(
+            box is RenderBox && box.attached
+                ? box.localToGlobal(Offset.zero) & box.size
+                : null,
+          );
+        }
+
+        return Semantics(
+          container: true,
+          label: isInitial
+              ? '${card.name}, ${count > 0 ? 'selected' : 'Initial Effect'}'
+              : '${card.name}, $count of $limit in the deck',
+          child: HoverLift(
+            radius: constraints.maxHeight * 0.04,
+            onActivate: tap,
+            child: Stack(
+              // El contador asoma por la esquina para no tapar el tipo de la
+              // carta.
+              clipBehavior: Clip.none,
+              children: [
+                CardView(
+                  card: card,
+                  catalog: catalog,
+                  height: constraints.maxHeight,
+                  highlighted: count > 0,
+                  dimmed: maxed,
+                  onTap: tap,
                 ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fila del mazo con los botones para sumar o quitar copias.
-class _DeckRow extends StatelessWidget {
-  const _DeckRow({
-    required this.card,
-    required this.copies,
-    required this.onAdd,
-    required this.onRemove,
-  });
-
-  final GameCard card;
-  final int copies;
-  final VoidCallback onAdd;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final rarity = _rarityOf(card);
-    final tooMany = copies > DeckRules.maxCopies;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            rarity == null
-                ? card.name
-                : '${card.name} · ${_capitalized(rarity.name)}',
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: tooMany ? Colors.redAccent : Colors.white),
-          ),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: onRemove,
-        ),
-        SizedBox(
-          width: 20,
-          child: Text(
-            '$copies',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: tooMany ? Colors.redAccent : Colors.white,
-            ),
-          ),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: onAdd,
-        ),
-      ],
-    );
-  }
-}
-
-/// Lista de mazos guardados, para seguir armando uno o borrarlo.
-class _SavedDecksDialog extends ConsumerWidget {
-  const _SavedDecksDialog({required this.catalog});
-
-  final CardCatalog catalog;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final decks = ref.watch(savedDecksProvider);
-    final activeId = ref.watch(activeDeckIdProvider).value;
-    return AlertDialog(
-      title: const Text('My decks'),
-      content: SizedBox(
-        width: 460,
-        child: decks.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Text('Could not load the decks: $error'),
-          data: (decks) => decks.isEmpty
-              ? const Text('You have not saved any deck yet.')
-              : ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final deck in decks)
-                      ListTile(
-                        title: Text(deck.name.isEmpty ? 'Untitled' : deck.name),
-                        subtitle: Text(
-                          '${deck.cardCount} cards · '
-                          '${deck.initialEffectIn(catalog)?.name ?? 'No Initial Effect'}'
-                          '${deck.id == activeId ? ' · ACTIVE' : ''}',
+                if (count > 0)
+                  Positioned(
+                    top: -AppSpacing.sm,
+                    right: -AppSpacing.sm,
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.of(context, AppMotion.quick),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: Container(
+                        key: ValueKey('$count/$limit'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 2,
                         ),
-                        onTap: () {
-                          ref.read(deckBuilderProvider.notifier).load(deck);
-                          Navigator.of(context).pop();
-                        },
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: deck.id == activeId
-                                  ? 'Active deck'
-                                  : 'Use this deck to play',
-                              icon: Icon(
-                                deck.id == activeId
-                                    ? Icons.star
-                                    : Icons.star_border,
-                                color: deck.id == activeId
-                                    ? Colors.amberAccent
-                                    : null,
-                              ),
-                              onPressed: deck.issuesIn(catalog).isNotEmpty
-                                  ? null
-                                  : () async {
-                                      await ref
-                                          .read(deckRepositoryProvider)
-                                          .saveActiveId(deck.id);
-                                      ref.invalidate(activeDeckIdProvider);
-                                    },
-                            ),
-                            IconButton(
-                              tooltip: 'Delete',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () async {
-                                await ref
-                                    .read(deckRepositoryProvider)
-                                    .delete(deck.id);
-                                ref.invalidate(savedDecksProvider);
-                                ref.invalidate(activeDeckIdProvider);
-                              },
-                            ),
-                          ],
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: maxed
+                                ? const [AppColors.success, AppColors.success]
+                                : const [
+                                    AppColors.primaryStart,
+                                    AppColors.primaryEnd,
+                                  ],
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(
+                            color: AppColors.backgroundBottom,
+                            width: 2,
+                          ),
+                        ),
+                        child: Text(
+                          isInitial ? '✓' : '$count/$limit',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: AppColors.onPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                  ],
-                ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
-      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

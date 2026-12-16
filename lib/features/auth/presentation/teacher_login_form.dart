@@ -1,20 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
 import '../domain/auth_repository.dart';
 
-/// Login del profesor: credenciales y, después, un código de seguridad
-/// (RF-01).
-class TeacherLoginScreen extends ConsumerStatefulWidget {
-  /// Crea la pantalla.
-  const TeacherLoginScreen({super.key});
+/// Formulario de login del profesor: credenciales y, después, un código de
+/// seguridad (RF-01). Va dentro de la tarjeta del login, bajo la pestaña
+/// "Teacher".
+class TeacherLoginForm extends ConsumerStatefulWidget {
+  /// Crea el formulario.
+  const TeacherLoginForm({super.key, this.emailFocusNode});
+
+  /// Foco del campo de email, para que la pantalla lo pida al abrir la
+  /// pestaña (el formulario queda montado aunque no se vea).
+  final FocusNode? emailFocusNode;
 
   @override
-  ConsumerState<TeacherLoginScreen> createState() => _TeacherLoginScreenState();
+  ConsumerState<TeacherLoginForm> createState() => _TeacherLoginFormState();
 }
 
-class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
+class _TeacherLoginFormState extends ConsumerState<TeacherLoginForm> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _codeController = TextEditingController();
@@ -58,12 +66,10 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
       _error = null;
     });
     try {
-      // SessionGate reemplaza esta pantalla cuando la sesión queda abierta;
-      // solo cerramos este paso intermedio, que seguiría encima.
+      // SessionGate reemplaza esta pantalla cuando la sesión queda abierta.
       await ref
           .read(sessionProvider.notifier)
           .verifyTeacherCode(challenge, _codeController.text);
-      if (mounted) Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = explainAuthError(e.code));
     } finally {
@@ -73,60 +79,55 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Teacher Login')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: _challenge == null
-                    ? _credentialsForm()
-                    : _codeForm(_challenge!),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _challenge == null
+          ? _credentialsForm()
+          : _codeForm(_challenge!),
     );
   }
 
   List<Widget> _credentialsForm() => [
     TextField(
       controller: _emailController,
-      autofocus: true,
+      focusNode: widget.emailFocusNode,
       keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      autofillHints: const [AutofillHints.username],
       decoration: const InputDecoration(
         labelText: 'Email',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.mail_outline),
       ),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: AppSpacing.md),
     TextField(
       controller: _passwordController,
       obscureText: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _submitCredentials(),
+      autofillHints: const [AutofillHints.password],
       decoration: const InputDecoration(
         labelText: 'Password',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.lock_outline),
       ),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     ..._errorText(),
-    FilledButton(
+    GradientButton(
       onPressed: _submitting ? null : _submitCredentials,
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-      child: const Text('Sign in'),
+      child: const Text('Sign In'),
     ),
   ];
 
   List<Widget> _codeForm(TeacherChallenge challenge) => [
-    Text('Welcome, ${challenge.displayName}. Enter your security code.'),
-    const SizedBox(height: 12),
+    Text(
+      'Welcome, ${challenge.displayName}. Enter your security code.',
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
+    ),
+    const SizedBox(height: AppSpacing.md),
     TextField(
       controller: _codeController,
       autofocus: true,
@@ -135,14 +136,13 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
       onSubmitted: (_) => _submitCode(),
       decoration: const InputDecoration(
         labelText: 'Security code',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.pin_outlined),
       ),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     ..._errorText(),
-    FilledButton(
+    GradientButton(
       onPressed: _submitting ? null : _submitCode,
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
       child: const Text('Verify'),
     ),
   ];
@@ -151,8 +151,16 @@ class _TeacherLoginScreenState extends ConsumerState<TeacherLoginScreen> {
     final error = _error;
     if (error == null) return const [];
     return [
-      Text(error, style: const TextStyle(color: Colors.redAccent)),
-      const SizedBox(height: 12),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          error,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
     ];
   }
 }

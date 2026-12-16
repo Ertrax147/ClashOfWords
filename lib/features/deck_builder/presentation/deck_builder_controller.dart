@@ -76,3 +76,17 @@ String explainDeckIssue(DeckIssue issue) => switch (issue) {
         '(you have $copies).',
   MissingInitialEffect() => 'Choose an Initial Effect.',
 };
+
+/// Aviso corto, en inglés, de lo que le falta a un mazo para poder guardarse.
+///
+/// Es la versión breve de [explainDeckIssue], para el aviso naranjo del panel
+/// del mazo.
+String deckHint(DeckIssue issue) => switch (issue) {
+  TooFewCards(:final missing) =>
+    '$missing more ${missing == 1 ? 'card' : 'cards'} needed',
+  TooManyCards(:final excess) =>
+    'Remove $excess ${excess == 1 ? 'card' : 'cards'}',
+  TooManyCopies(:final card) =>
+    'Too many copies of ${card.name} (max ${DeckRules.maxCopies})',
+  MissingInitialEffect() => 'Choose an Initial Effect',
+};

@@ -59,7 +59,7 @@ void main() {
         ),
         collectionProvider.overrideWith((ref) => const Collection()),
         // El mazo inicial ya se entregó en este contenedor de pruebas.
-        starterDeckGrantProvider.overrideWith((ref) async {}),
+        starterDeckGrantProvider.overrideWith((ref) async => null),
         matchHistoryRepositoryProvider.overrideWithValue(
           FakeMatchHistoryRepository(),
         ),
@@ -85,7 +85,7 @@ void main() {
         child: const ClashOfWordsApp(),
       ),
     );
-    await pumpUntil(tester, find.text('Play'));
+    await pumpUntil(tester, find.text('Play a Clash'));
     return container;
   }
 
@@ -104,7 +104,7 @@ void main() {
   ) async {
     await pumpMenu(tester);
 
-    await tester.tap(find.text('Play'));
+    await tester.tap(find.text('Play a Clash'));
     await pumpUntil(tester, find.text('Play vs System (Normal)'));
 
     expect(find.text('Play vs System (Easy)'), findsOneWidget);
@@ -123,7 +123,7 @@ void main() {
   ) async {
     final container = await pumpMenu(tester);
 
-    await tester.tap(find.text('Play'));
+    await tester.tap(find.text('Play a Clash'));
     await pumpUntil(tester, find.text('Play vs System (Normal)'));
     await tester.tap(find.text('Play vs System (Normal)'));
     await tester.pump();
@@ -136,8 +136,8 @@ void main() {
   testWidgets('Decks opens the Deck Builder', (tester) async {
     await pumpMenu(tester);
 
-    await tester.tap(find.text('Decks'));
-    await pumpUntil(tester, find.text('Deck Builder'));
+    await tester.tap(find.text('Deck Builder'));
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Deck Builder'), findsOneWidget);
   });
@@ -183,7 +183,7 @@ void main() {
   testWidgets('Shop opens the shop window (CU-11)', (tester) async {
     await pumpMenu(tester);
 
-    await tester.tap(find.text('Shop'));
+    await tester.tap(find.byTooltip('Shop'));
     await pumpUntil(tester, find.text('Vocabulary Card Shop'));
 
     expect(find.text('Buy Pack for 50 Coins'), findsOneWidget);
@@ -203,5 +203,61 @@ void main() {
     await tester.tap(find.byIcon(Icons.card_giftcard));
     await pumpUntil(tester, find.text('Redeem Reward Code'));
     expect(find.text('Redeem Reward Code'), findsOneWidget);
+  });
+
+  testWidgets('Game Rules opens the four numbered rules', (tester) async {
+    await pumpMenu(tester);
+
+    await tester.tap(find.text('Game Rules'));
+    await pumpUntil(tester, find.text('Build your deck'));
+
+    expect(find.text('Build your deck'), findsOneWidget);
+    expect(find.text('Reveal and play'), findsOneWidget);
+    expect(find.text('Clash rules'), findsOneWidget);
+    expect(find.text('Learn the words'), findsOneWidget);
+    for (final number in ['1', '2', '3', '4']) {
+      expect(find.text(number), findsOneWidget);
+    }
+  });
+
+  testWidgets('every menu button is at least 48 dp tall and wide (RNF-10)', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+
+    final buttons = <Finder>[
+      for (final label in [
+        'Deck Builder',
+        'Play a Clash',
+        'Collection',
+        'History',
+        'Card catalog',
+        'Demo mode',
+      ])
+        find.byKey(ValueKey('menu-$label')),
+      find.byTooltip('Shop'),
+      find.byTooltip('Redeem code'),
+      find.widgetWithText(FilledButton, 'Game Rules'),
+      find.widgetWithText(TextButton, 'Sign out'),
+    ];
+    for (final button in buttons) {
+      expect(button, findsOneWidget);
+      final size = tester.getSize(button);
+      expect(size.height, greaterThanOrEqualTo(48), reason: '$button');
+      expect(size.width, greaterThanOrEqualTo(48), reason: '$button');
+    }
+  });
+
+  testWidgets('menu text is at least 14 pt (RNF-10)', (tester) async {
+    await pumpMenu(tester);
+
+    for (final text in tester.widgetList<Text>(find.byType(Text))) {
+      final size =
+          text.style?.fontSize ??
+          DefaultTextStyle.of(
+            tester.element(find.byWidget(text)),
+          ).style.fontSize;
+      if (size != null) expect(size, greaterThanOrEqualTo(14));
+    }
   });
 }

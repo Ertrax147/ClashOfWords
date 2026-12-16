@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/empty_state.dart';
 import '../domain/match_record.dart';
 import '../history_providers.dart';
 
@@ -15,6 +20,7 @@ class HistoryScreen extends StatelessWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('History'),
           bottom: const TabBar(
@@ -24,7 +30,9 @@ class HistoryScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(children: [_MatchesTab(), _CardsObtainedTab()]),
+        body: const AppBackground(
+          child: TabBarView(children: [_MatchesTab(), _CardsObtainedTab()]),
+        ),
       ),
     );
   }
@@ -40,11 +48,15 @@ class _MatchesTab extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => const _Message('Could not load your matches.'),
       data: (records) => records.isEmpty
-          ? const _Message('No matches yet')
+          ? const EmptyState(
+              icon: Icons.emoji_events_outlined,
+              title: 'No matches yet',
+              hint: 'Play a Clash and your results will show up here.',
+            )
           : ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               itemCount: records.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
               itemBuilder: (_, index) => _MatchTile(record: records[index]),
             ),
     );
@@ -58,45 +70,64 @@ class _MatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final (label, color, icon) = switch (record.outcome) {
-      MatchOutcome.win => (
-        'Victory',
-        Colors.green.shade800,
-        Icons.emoji_events,
-      ),
-      MatchOutcome.loss => ('Defeat', Colors.red.shade800, Icons.close),
-      MatchOutcome.draw => (
-        'Draw',
-        Colors.blueGrey.shade700,
-        Icons.drag_handle,
-      ),
+      MatchOutcome.win => ('Victory', AppColors.success, Icons.emoji_events),
+      MatchOutcome.loss => ('Defeat', AppColors.error, Icons.close),
+      MatchOutcome.draw => ('Draw', AppColors.lavender, Icons.drag_handle),
     };
-    return Card(
-      child: ListTile(
-        minVerticalPadding: 12,
-        leading: CircleAvatar(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          child: Icon(icon),
-        ),
-        title: Text(
-          '$label · ${record.myTrophies} – ${record.opponentTrophies} trophies',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          '${_modeText(record)} · ${_dateText(record.playedAt)}',
-          style: const TextStyle(fontSize: 14),
-        ),
-        trailing: record.synced
-            ? null
-            : const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.cloud_off_outlined, size: 18),
-                  SizedBox(width: 4),
-                  Text('Not synced yet', style: TextStyle(fontSize: 14)),
-                ],
+    return AppPanel(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      borderColor: color.withValues(alpha: 0.5),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$label · ${record.myTrophies} – ${record.opponentTrophies} trophies',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '${_modeText(record)} · ${_dateText(record.playedAt)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!record.synced) ...[
+            const SizedBox(width: AppSpacing.md),
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 18,
+              color: AppColors.lavender,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              'Not synced yet',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.lavender,
               ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -123,7 +154,11 @@ class _CardsObtainedTab extends StatelessWidget {
   const _CardsObtainedTab();
 
   @override
-  Widget build(BuildContext context) => const _Message('No cards obtained yet');
+  Widget build(BuildContext context) => const EmptyState(
+    icon: Icons.style_outlined,
+    title: 'No cards obtained yet',
+    hint: 'Cards from packs and codes will be listed here.',
+  );
 }
 
 class _Message extends StatelessWidget {
@@ -138,7 +173,7 @@ class _Message extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18),
+        style: Theme.of(context).textTheme.bodyLarge,
       ),
     ),
   );

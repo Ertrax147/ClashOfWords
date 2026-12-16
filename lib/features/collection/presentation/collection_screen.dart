@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/filter_dropdown.dart';
+import '../../../core/widgets/hover_lift.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_detail.dart';
@@ -73,35 +79,36 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final catalogState = ref.watch(catalogProvider);
     final collectionState = ref.watch(collectionProvider);
     return Scaffold(
-      backgroundColor: const Color(0xFF1B2636),
-      appBar: AppBar(
-        title: const Text('Collection'),
-        backgroundColor: const Color(0xFF111A27),
-      ),
-      body: catalogState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Text(
-            'Could not load the cards: $error',
-            style: const TextStyle(color: Colors.redAccent),
-          ),
-        ),
-        data: (catalog) => collectionState.when(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(title: const Text('Collection')),
+      body: AppBackground(
+        child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
             child: Text(
-              'Could not load your collection: $error',
-              style: const TextStyle(color: Colors.redAccent),
+              'Could not load the cards: $error',
+              style: const TextStyle(color: AppColors.error),
             ),
           ),
-          data: (collection) => _buildCollection(catalog, collection),
+          data: (catalog) => collectionState.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Center(
+              child: Text(
+                'Could not load your collection: $error',
+                style: const TextStyle(color: AppColors.error),
+              ),
+            ),
+            data: (collection) => _buildCollection(catalog, collection),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildCollection(CardCatalog catalog, Collection collection) {
-    final owned = catalog.cards.where((card) => collection.copiesOf(card.id) > 0);
+    final owned = catalog.cards.where(
+      (card) => collection.copiesOf(card.id) > 0,
+    );
     final classes = {
       for (final card in owned)
         ...switch (card) {
@@ -111,6 +118,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         },
     }.toList()..sort((a, b) => a.name.compareTo(b.name));
     final cards = owned.where(_passesFilters).toList();
+    if (owned.isEmpty) {
+      return const EmptyState(
+        icon: Icons.style_outlined,
+        title: 'Your collection is empty.',
+        hint: 'Open a pack in the shop to get your first cards.',
+      );
+    }
 
     final compact = MediaQuery.sizeOf(context).height < 600;
     final filters = <Widget>[
@@ -121,8 +135,6 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           decoration: const InputDecoration(
             hintText: 'Search by name',
             prefixIcon: Icon(Icons.search),
-            isDense: true,
-            border: OutlineInputBorder(),
           ),
         ),
       ),
@@ -137,10 +149,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           selected: _type == type,
           onSelected: (_) => setState(() => _type = type),
         ),
-      DropdownButton<CardClass?>(
+      FilterDropdown<CardClass?>(
         value: _class,
-        hint: const Text('Class'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Class',
         items: [
           const DropdownMenuItem(child: Text('Any Class')),
           for (final cardClass in classes)
@@ -148,10 +159,9 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      DropdownButton<Rarity?>(
+      FilterDropdown<Rarity?>(
         value: _rarity,
-        hint: const Text('Rarity'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Rarity',
         items: [
           const DropdownMenuItem(child: Text('Any Rarity')),
           for (final rarity in Rarity.values)
@@ -164,14 +174,16 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       ),
       Text(
         '${cards.length} of ${owned.length} cards',
-        style: const TextStyle(color: Colors.white54),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
       ),
     ];
 
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.all(compact ? 6 : 12),
+          padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.lg),
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
           child: compact
@@ -181,34 +193,37 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                     children: [
                       for (final filter in filters)
                         Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
                           child: filter,
                         ),
                     ],
                   ),
                 )
               : Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: filters,
                 ),
         ),
         Expanded(
           child: cards.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No cards match these filters.',
-                    style: TextStyle(color: Colors.white54),
-                  ),
+              ? const EmptyState(
+                  title: 'No cards match these filters.',
+                  hint: 'Try another search or clear a filter.',
                 )
               : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.sm,
+                    left: AppSpacing.lg,
+                    right: AppSpacing.lg,
+                    bottom: AppSpacing.lg,
+                  ),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 170,
                     childAspectRatio: cardAspectRatio,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
+                    crossAxisSpacing: AppSpacing.md,
+                    mainAxisSpacing: AppSpacing.md,
                   ),
                   itemCount: cards.length,
                   itemBuilder: (context, index) {
@@ -248,26 +263,54 @@ class _CollectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        CardView(card: card, catalog: catalog, height: height, onTap: onTap),
-        Positioned(
-          top: 4,
-          right: 4,
-          child: CircleAvatar(
-            radius: 13,
-            backgroundColor: Colors.amberAccent,
-            child: Text(
-              '×$count',
-              style: const TextStyle(
-                color: Colors.black,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      label: '${card.name}, $count ${count == 1 ? 'copy' : 'copies'}',
+      child: HoverLift(
+        radius: height * 0.04,
+        onActivate: onTap,
+        child: Stack(
+          // El contador asoma por la esquina para no tapar el tipo de la
+          // carta.
+          clipBehavior: Clip.none,
+          children: [
+            CardView(
+              card: card,
+              catalog: catalog,
+              height: height,
+              onTap: onTap,
+            ),
+            Positioned(
+              top: -AppSpacing.sm,
+              right: -AppSpacing.sm,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.primaryStart, AppColors.primaryEnd],
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                    color: AppColors.backgroundBottom,
+                    width: 2,
+                  ),
+                ),
+                child: Text(
+                  '×$count',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.onPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

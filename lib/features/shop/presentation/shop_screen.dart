@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connectivity/connectivity_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/card_back.dart';
+import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
 import '../data/local_shop_repository.dart';
@@ -46,12 +50,11 @@ void refreshAfterShop(WidgetRef ref) {
 }
 
 /// Abre la tienda como ventana modal (CU-11).
-Future<void> showShopDialog(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => const ShopScreen(),
-);
+Future<void> showShopDialog(BuildContext context) =>
+    showAppDialog<void>(context: context, builder: (_) => const ShopScreen());
 
-/// Fila "Your Balance:" con el saldo en amarillo.
+/// Fila "Your Balance:" con el saldo en naranjo, sobre un fondo propio para
+/// que se lea como el dato principal de la ventana.
 class BalanceRow extends ConsumerWidget {
   /// Crea la fila.
   const BalanceRow({super.key});
@@ -59,22 +62,32 @@ class BalanceRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final coins = ref.watch(profileProvider).value?.coins;
-    return Row(
-      children: [
-        const Expanded(
-          child: Text('Your Balance:', style: TextStyle(fontSize: 16)),
-        ),
-        const Icon(Icons.monetization_on, color: Colors.amber),
-        const SizedBox(width: 4),
-        Text(
-          '${coins ?? '…'} Coins',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.amber,
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.input,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.panelBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Your Balance:', style: theme.textTheme.bodyMedium),
           ),
-        ),
-      ],
+          const Icon(Icons.monetization_on, color: AppColors.orange),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            '${coins ?? '…'} Coins',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: AppColors.orange,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -132,44 +145,51 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final price =
         ref.watch(shopRepositoryProvider).value?.packPrice ?? defaultPackPrice;
     final opening = _opening;
+    final theme = Theme.of(context);
 
     return ShopDialogFrame(
-      icon: Icons.lock_outline,
-      iconColor: Colors.amber,
+      icon: Icons.shopping_bag,
+      iconColor: AppColors.orange,
       title: 'Vocabulary Card Shop',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const BalanceRow(),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.xl),
           if (opening == null) ...[
             const _PackImage(),
-            const SizedBox(height: 12),
-            const Text(
+            const SizedBox(height: AppSpacing.lg),
+            Text(
               'Vocabulary Booster Pack',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: AppSpacing.xs),
+            Text(
               'Expands your collection with 3 randomly selected words from '
               'the active catalog',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppColors.lavender,
+              ),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
+            const SizedBox(height: AppSpacing.xl),
+            GradientButton(
               onPressed: _busy ? null : _buy,
-              style: shopOrangeButton,
               child: Text('Buy Pack for $price Coins'),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 16),
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.error,
+                  ),
+                ),
               ),
             ],
             if (showConnectivitySwitch)
@@ -192,34 +212,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   }
 }
 
-/// Imagen del sobre: el logo del juego sobre fondo verde.
+/// Imagen del sobre: tres reversos de carta abanicados, porque trae 3
+/// cartas.
 class _PackImage extends StatelessWidget {
   const _PackImage();
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 150,
-        height: 190,
-        decoration: BoxDecoration(
-          color: const Color(0xFF2E9E4F),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white54, width: 2),
-          boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black54)],
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'CLASH\nOF\nWORDS',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-            height: 1.1,
-          ),
-        ),
-      ),
-    );
+    return const Center(child: CardBackStack(height: 190));
   }
 }

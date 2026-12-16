@@ -530,7 +530,6 @@ class _TearablePackState extends State<TearablePack>
         onTap: _tearOff,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _tearOff,
           onPanStart: (_) {
             if (_torn) return;
             _tearController.stop();
@@ -561,25 +560,54 @@ class _TearablePackState extends State<TearablePack>
             }
           },
           // Sigue al puntero con un poco de retraso, como un sobre en la mano.
-          child: TweenAnimationBuilder<Offset>(
-            tween: Tween<Offset>(
-              end: _hovering || _dragging || _torn
-                  ? _tilt
-                  : Offset(
-                      sin(_sway.value * pi * 2 - pi / 2) * 0.3,
-                      cos(_sway.value * pi) * 0.06,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.topCenter,
+            children: [
+              TweenAnimationBuilder<Offset>(
+                tween: Tween<Offset>(
+                  end: _hovering || _dragging || _torn
+                      ? _tilt
+                      : Offset(
+                          sin(_sway.value * pi * 2 - pi / 2) * 0.3,
+                          cos(_sway.value * pi) * 0.06,
+                        ),
+                ),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                builder: (context, tilt, _) => PackView3D(
+                  height: widget.height,
+                  tear: _tear,
+                  tilt: tilt,
+                  glow: widget.glow,
+                ),
+              ),
+              // Pista: una luz que corre por la tira invitando a deslizar.
+              if (!_torn && !_dragging && !_hovering && _tear == 0)
+                Positioned(
+                  top: widget.height * _stripFraction * 0.5 - 2,
+                  left: widget.height * packAspect * (0.1 + 0.7 * _sway.value),
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 34,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        color: Colors.white.withValues(alpha: 0.9),
+                        boxShadow: [
+                          BoxShadow(
+                            color: widget.glow.withValues(alpha: 0.9),
+                            blurRadius: 12,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
                     ),
-            ),
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            builder: (context, tilt, _) => PackView3D(
-              height: widget.height,
-              tear: _tear,
-              tilt: tilt,
-              glow: widget.glow,
-            ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

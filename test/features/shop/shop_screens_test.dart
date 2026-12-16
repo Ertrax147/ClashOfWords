@@ -47,12 +47,12 @@ void main() {
     }
   }
 
-  /// Abre el sobre sellado con un toque (también se abre arrastrando la tira)
-  /// y espera a que las cartas lleguen a su lugar.
+  /// Abre el sobre sellado deslizando por la tira y espera a que las cartas lleguen a su lugar.
   Future<void> tearOpen(WidgetTester tester) async {
     final pack = find.byKey(const ValueKey('pack-sealed'));
     if (pack.evaluate().isEmpty) return;
-    await tester.tap(pack);
+    // Se corta deslizando el dedo por la tira.
+    await tester.drag(pack, const Offset(700, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 3000));
@@ -103,14 +103,13 @@ void main() {
       await pumpOpening(tester);
       await tearOpen(tester);
 
-      // La de arriba se ve de frente y las otras asoman boca abajo.
-      expect(find.byType(CardBackImage), findsNWidgets(2));
-      expect(find.byType(CardView), findsOneWidget);
+      // La de arriba y dos más oscuras detrás, todas de frente.
+      expect(find.byType(CardView), findsNWidgets(3));
+      expect(find.byType(CardBackImage), findsNothing);
 
       await flick(tester, 0);
 
-      expect(find.byType(CardBackImage), findsNWidgets(1));
-      expect(find.byType(CardView), findsOneWidget);
+      expect(find.byType(CardView), findsNWidgets(2));
     });
 
     testWidgets('shows the result and buttons once all are flipped', (

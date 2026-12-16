@@ -46,7 +46,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  testWidgets('the pack is cut and then the cards come out one by one', (
+  testWidgets('the pack is cut and the cards cascade into the grid', (
     tester,
   ) async {
     await pumpDialog(tester);
@@ -57,9 +57,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
     await tester.pump(const Duration(milliseconds: 400));
-    // Se ve el mazo (la de arriba y dos que asoman) y el botón de saltar.
-    expect(find.byType(FlipRevealCard), findsNWidgets(3));
-    expect(find.text('1/22'), findsOneWidget);
+    // Las 22 cartas salen en cascada a la grilla y se puede saltar.
+    expect(find.byType(FlipRevealCard), findsNWidgets(22));
     expect(find.text('Skip'), findsOneWidget);
     expect(find.byType(RaritySummary), findsNothing);
   });

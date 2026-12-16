@@ -84,7 +84,6 @@ const _packAsset = 'assets/packs/pack.png';
 const _packTopAsset = 'assets/packs/pack-top.png';
 const _packBaseAsset = 'assets/packs/pack-base.png';
 const _packLogoAsset = 'assets/packs/pack-logo.png';
-const _packSparklesAsset = 'assets/packs/pack-sparkles.png';
 
 /// Shader del reflejo holográfico del papel metálico. Se carga una sola vez;
 /// si falla (por ejemplo en un entorno sin soporte), queda en null y el sobre
@@ -213,35 +212,14 @@ class _PackView3DState extends State<PackView3D> {
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        // Capas con paralaje: el fondo casi no se mueve, el logo se
-        // desplaza más y se agranda un poco, y los destellos aún más.
-        Transform.translate(
-          offset: Offset(-tilt.dx * width * 0.012, -tilt.dy * 5),
-          child: _foil(_packBaseAsset, bodyHeight, tilt),
-        ),
-        Transform.translate(
-          offset: Offset(tilt.dx * width * 0.045, tilt.dy * 12),
-          child: Transform.scale(
-            scale: 1.0 + 0.05 * tilt.distance.clamp(0.0, 1.0),
-            child: Image.asset(
-              _packLogoAsset,
-              width: width,
-              height: bodyHeight,
-              fit: BoxFit.fill,
-            ),
-          ),
-        ),
-        Transform.translate(
-          offset: Offset(tilt.dx * width * 0.085, tilt.dy * 22),
-          child: Opacity(
-            opacity: (0.55 + 0.45 * tilt.distance.clamp(0.0, 1.0)),
-            child: Image.asset(
-              _packSparklesAsset,
-              width: width,
-              height: bodyHeight,
-              fit: BoxFit.fill,
-            ),
-          ),
+        // La imagen está impresa en la bolsa: el logo va pegado al fondo y se
+        // mueve exactamente con él (sin paralaje).
+        _foil(_packBaseAsset, bodyHeight, tilt),
+        Image.asset(
+          _packLogoAsset,
+          width: width,
+          height: bodyHeight,
+          fit: BoxFit.fill,
         ),
       ],
     ),
@@ -580,16 +558,26 @@ class _TearablePackState extends State<TearablePack>
               _springBack();
             }
           },
-          child: PackView3D(
-            height: widget.height,
-            tear: _tear,
-            tilt: _hovering || _dragging || _torn
-                ? _tilt
-                : Offset(
-                    sin(_sway.value * pi * 2 - pi / 2) * 0.45,
-                    cos(_sway.value * pi) * 0.12,
-                  ),
-            glow: widget.glow,
+          // Sigue al puntero con un poco de retraso, como un sobre en la mano.
+          child: TweenAnimationBuilder<Offset>(
+            tween: Tween<Offset>(
+              end: _hovering || _dragging || _torn
+                  ? _tilt
+                  : Offset(
+                      sin(_sway.value * pi * 2 - pi / 2) * 0.3,
+                      cos(_sway.value * pi) * 0.06,
+                    ),
+            ),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            builder: (context, tilt, _) => PackView3D(
+              height: widget.height,
+              tear: _tear,
+              tilt: tilt,
+              glow: widget.glow,
+            ),
           ),
         ),
       ),

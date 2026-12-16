@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/account_chip.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/app_panel.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
+import '../cards/presentation/cards_admin_screen.dart';
 import '../codes/presentation/reward_codes_screen.dart';
 import '../courses/presentation/students_courses_screen.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
-/// (RF-01).
+/// (RF-01), con el mismo estilo que el menú del estudiante.
 ///
-/// "Students & courses" (CU-14) y "Reward codes" (CU-15) ya están
-/// implementadas; las demás secciones muestran "Coming soon" hasta que
+/// "Cards" (CU-02), "Students & courses" (CU-14) y "Reward codes" (CU-15) ya
+/// están implementadas; las demás secciones muestran "Coming soon" hasta que
 /// existan.
 class TeacherHomeScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
@@ -36,65 +42,95 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
     final labelStyle = theme.textTheme.bodyMedium;
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: const Text('Teacher panel'),
-        actions: [
-          TextButton(
-            onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _selected.index,
-              onDestinationSelected: (index) =>
-                  setState(() => _selected = _PanelSection.values[index]),
-              labelType: NavigationRailLabelType.all,
-              selectedLabelTextStyle: labelStyle?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-              unselectedLabelTextStyle: labelStyle,
-              destinations: [
-                for (final section in _PanelSection.values)
-                  NavigationRailDestination(
-                    icon: Icon(section.icon),
-                    selectedIcon: Icon(section.selectedIcon),
-                    label: Text(section.label),
-                  ),
-              ],
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                    child: Semantics(
+      backgroundColor: Colors.transparent,
+      body: AppBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Una sola barra: el título y la cuenta, en vez de un
+                // encabezado de bienvenida aparte.
+                Row(
+                  children: [
+                    Semantics(
                       header: true,
                       child: Text(
-                        'Welcome, $displayName.',
-                        style: Theme.of(context).textTheme.titleLarge,
+                        'Teacher panel',
+                        style: theme.textTheme.headlineSmall,
                       ),
                     ),
+                    const Spacer(),
+                    AccountChip(
+                      username: displayName,
+                      onSignOut: () =>
+                          ref.read(sessionProvider.notifier).signOut(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppPanel(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: NavigationRail(
+                          backgroundColor: Colors.transparent,
+                          selectedIndex: _selected.index,
+                          onDestinationSelected: (index) => setState(
+                            () => _selected = _PanelSection.values[index],
+                          ),
+                          labelType: NavigationRailLabelType.all,
+                          indicatorColor: AppColors.accent.withValues(
+                            alpha: 0.35,
+                          ),
+                          selectedIconTheme: const IconThemeData(
+                            color: AppColors.textPrimary,
+                          ),
+                          unselectedIconTheme: const IconThemeData(
+                            color: AppColors.lavender,
+                          ),
+                          selectedLabelTextStyle: labelStyle?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          unselectedLabelTextStyle: labelStyle?.copyWith(
+                            color: AppColors.lavender,
+                          ),
+                          destinations: [
+                            for (final section in _PanelSection.values)
+                              NavigationRailDestination(
+                                icon: Icon(section.icon),
+                                selectedIcon: Icon(section.selectedIcon),
+                                label: Text(section.label),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: AppPanel(
+                          padding: EdgeInsets.zero,
+                          child: switch (_selected) {
+                            _PanelSection.cards => const CardsAdminScreen(),
+                            _PanelSection.rewardCodes =>
+                              const RewardCodesScreen(),
+                            _PanelSection.studentsAndCourses =>
+                              const StudentsCoursesScreen(),
+                            _ => _ComingSoonNotice(section: _selected),
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: switch (_selected) {
-                      _PanelSection.rewardCodes => const RewardCodesScreen(),
-                      _PanelSection.studentsAndCourses =>
-                        const StudentsCoursesScreen(),
-                      _ => _ComingSoonNotice(section: _selected),
-                    },
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -103,12 +139,7 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
 
 /// Secciones del panel, en el orden en que aparecen en la barra lateral.
 enum _PanelSection {
-  cards(
-    label: 'Cards',
-    icon: Icons.style_outlined,
-    selectedIcon: Icons.style,
-    description: 'Card management is not available yet.',
-  ),
+  cards(label: 'Cards', icon: Icons.style_outlined, selectedIcon: Icons.style),
   rewardCodes(
     label: 'Reward codes',
     icon: Icons.card_giftcard_outlined,
@@ -162,7 +193,7 @@ class _ComingSoonNotice extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(section.icon, size: 56),
+            Icon(section.icon, size: 56, color: AppColors.lavender),
             const SizedBox(height: 12),
             Text(
               section.label,

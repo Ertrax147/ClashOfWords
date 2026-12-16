@@ -72,9 +72,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('each code shows how many times it was redeemed', (
-    tester,
-  ) async {
+  testWidgets('each code shows how many times it was redeemed', (tester) async {
     final created = await repository.create(
       const RewardSpec(kind: RewardKind.coins, amount: 10, maxRedemptions: 3),
     );
@@ -118,14 +116,12 @@ void main() {
     );
   });
 
-  testWidgets('an envelope code hides the coin amount (AC-T010-1)', (
-    tester,
-  ) async {
+  testWidgets('a pack code hides the coin amount (AC-T010-1)', (tester) async {
     await pumpScreen(tester);
 
     await openDialog(tester);
     expect(find.byKey(const ValueKey('reward-amount-field')), findsOneWidget);
-    await tester.tap(find.text('Envelope'));
+    await tester.tap(find.text('Pack'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('reward-amount-field')), findsNothing);
 
@@ -139,7 +135,7 @@ void main() {
     final codes = await repository.list();
     expect(codes.single.spec.kind, RewardKind.envelope);
     expect(codes.single.spec.amount, 1);
-    expect(find.text('1 envelope · 5 accounts can redeem it'), findsOneWidget);
+    expect(find.text('1 pack · 5 accounts can redeem it'), findsOneWidget);
   });
 
   testWidgets('zero accounts is rejected by validation (CU-15 5a)', (
@@ -206,7 +202,7 @@ void main() {
     await openDialog(tester);
 
     expect(
-      _fontSize(tester, 'How many accounts can redeem this code.'),
+      _fontSize(tester, 'Accounts that can redeem this code.'),
       greaterThanOrEqualTo(14.0),
     );
 

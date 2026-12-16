@@ -5,6 +5,7 @@ import 'package:clash_of_words/features/collection/collection_providers.dart';
 import 'package:clash_of_words/features/home/presentation/student_home_screen.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
 import 'package:clash_of_words/features/profile/profile_providers.dart';
+import 'package:clash_of_words/features/teacher/cards/presentation/cards_admin_screen.dart';
 import 'package:clash_of_words/features/teacher/codes/presentation/reward_codes_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/presentation/teacher_home_screen.dart';
@@ -84,21 +85,22 @@ void main() {
 
     expect(find.byType(TeacherHomeScreen), findsOneWidget);
     expect(find.text('Teacher panel'), findsOneWidget);
-    expect(find.text('Welcome, Ms. Smith.'), findsOneWidget);
+    // El nombre va en el chip de la cuenta, sin un encabezado aparte.
+    expect(find.text('Ms. Smith'), findsOneWidget);
+    expect(find.textContaining('Welcome'), findsNothing);
     for (final section in sections) {
       expect(railItem(section), findsOneWidget);
     }
-    expect(find.text('Coming soon'), findsOneWidget);
+    // Cards es la sección inicial y ya está implementada.
+    expect(find.byType(CardsAdminScreen), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
   });
 
   testWidgets('every section shows Coming soon until it is implemented '
       '(AC-T008-1)', (tester) async {
     await pumpGate(tester, teacher);
 
-    const expected = {
-      'Stats': 'Statistics are not available yet.',
-      'Cards': 'Card management is not available yet.',
-    };
+    const expected = {'Stats': 'Statistics are not available yet.'};
 
     for (final entry in expected.entries) {
       await tester.tap(railItem(entry.key));
@@ -155,7 +157,7 @@ void main() {
     expect(find.byType(StudentHomeScreen), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.byType(TeacherHomeScreen), findsNothing);
-    expect(find.text('Welcome, Ms. Smith.'), findsNothing);
+    expect(find.text('Ms. Smith'), findsNothing);
   });
 
   testWidgets('rail labels are at least 14 sp (RNF-10)', (tester) async {

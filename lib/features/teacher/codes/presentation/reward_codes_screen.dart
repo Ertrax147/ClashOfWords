@@ -104,7 +104,7 @@ class _RewardCodeTile extends StatelessWidget {
     final reward = switch (spec.kind) {
       RewardKind.coins => '${spec.amount} coins',
       RewardKind.envelope =>
-        spec.amount == 1 ? '1 envelope' : '${spec.amount} envelopes',
+        spec.amount == 1 ? '1 pack' : '${spec.amount} packs',
     };
     final accounts = spec.maxRedemptions == 1
         ? '1 account can redeem it'
@@ -141,6 +141,7 @@ InputDecoration _fieldDecoration(
 }) => InputDecoration(
   labelText: labelText,
   helperText: helperText,
+  helperMaxLines: 2,
   helperStyle: theme.textTheme.bodyMedium,
   errorStyle: theme.textTheme.bodyMedium?.copyWith(
     color: theme.colorScheme.error,
@@ -148,7 +149,6 @@ InputDecoration _fieldDecoration(
   floatingLabelStyle: theme.textTheme.bodyMedium?.copyWith(
     color: theme.colorScheme.primary,
   ),
-  border: const OutlineInputBorder(),
 );
 
 /// Formulario de código nuevo: tipo de recompensa, cantidad de coins y
@@ -218,89 +218,92 @@ class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('New reward code'),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Reward type', style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 8),
-              SegmentedButton<RewardKind>(
-                key: const ValueKey('reward-kind-field'),
-                segments: const [
-                  ButtonSegment(
-                    value: RewardKind.coins,
-                    label: Text('Coins'),
-                    icon: Icon(Icons.monetization_on_outlined),
-                  ),
-                  ButtonSegment(
-                    value: RewardKind.envelope,
-                    label: Text('Envelope'),
-                    icon: Icon(Icons.inventory_2_outlined),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Reward type', style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 8),
+                SegmentedButton<RewardKind>(
+                  key: const ValueKey('reward-kind-field'),
+                  segments: const [
+                    ButtonSegment(
+                      value: RewardKind.coins,
+                      label: Text('Coins'),
+                      icon: Icon(Icons.monetization_on_outlined),
+                    ),
+                    ButtonSegment(
+                      value: RewardKind.envelope,
+                      label: Text('Pack'),
+                      icon: Icon(Icons.inventory_2_outlined),
+                    ),
+                  ],
+                  selected: {_kind},
+                  showSelectedIcon: false,
+                  onSelectionChanged: _submitting
+                      ? null
+                      : (selection) => setState(() => _kind = selection.first),
+                ),
+                if (_kind == RewardKind.coins) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    key: const ValueKey('reward-amount-field'),
+                    controller: _amountController,
+                    enabled: !_submitting,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textInputAction: TextInputAction.next,
+                    decoration: _fieldDecoration(theme, labelText: 'Coins'),
+                    validator: (value) {
+                      final coins = int.tryParse((value ?? '').trim());
+                      if (coins == null || coins <= 0) {
+                        return 'Enter a number of coins greater than 0.';
+                      }
+                      return null;
+                    },
                   ),
                 ],
-                selected: {_kind},
-                showSelectedIcon: false,
-                onSelectionChanged: _submitting
-                    ? null
-                    : (selection) => setState(() => _kind = selection.first),
-              ),
-              if (_kind == RewardKind.coins) ...[
                 const SizedBox(height: 16),
                 TextFormField(
-                  key: const ValueKey('reward-amount-field'),
-                  controller: _amountController,
+                  key: const ValueKey('reward-accounts-field'),
+                  controller: _accountsController,
                   enabled: !_submitting,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  textInputAction: TextInputAction.next,
-                  decoration: _fieldDecoration(theme, labelText: 'Coins'),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: _fieldDecoration(
+                    theme,
+                    labelText: 'Accounts',
+                    helperText: 'Accounts that can redeem this code.',
+                  ),
                   validator: (value) {
-                    final coins = int.tryParse((value ?? '').trim());
-                    if (coins == null || coins <= 0) {
-                      return 'Enter a number of coins greater than 0.';
+                    final accounts = int.tryParse((value ?? '').trim());
+                    if (accounts == null || accounts <= 0) {
+                      return 'Enter at least 1 account.';
                     }
                     return null;
                   },
                 ),
-              ],
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const ValueKey('reward-accounts-field'),
-                controller: _accountsController,
-                enabled: !_submitting,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(),
-                decoration: _fieldDecoration(
-                  theme,
-                  labelText: 'Accounts',
-                  helperText: 'How many accounts can redeem this code.',
-                ),
-                validator: (value) {
-                  final accounts = int.tryParse((value ?? '').trim());
-                  if (accounts == null || accounts <= 0) {
-                    return 'Enter at least 1 account.';
-                  }
-                  return null;
-                },
-              ),
-              if (_error case final error?) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.error,
+                if (_error case final error?) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

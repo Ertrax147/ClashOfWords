@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
@@ -51,16 +52,23 @@ class PackOpeningView extends ConsumerStatefulWidget {
 
 class _PackOpeningViewState extends ConsumerState<PackOpeningView>
     with SingleTickerProviderStateMixin {
-  final Set<int> _revealed = {};
   bool _torn = false;
+
+  /// Posición de la carta de arriba en el mazo (según el orden de reparto).
+  int _current = 0;
+
+  /// Si la carta de arriba ya se dio vuelta.
+  bool _topRevealed = false;
+  DateTime _revealedAt = DateTime.now();
+
+  /// Si ya se mostraron todas y toca el resumen.
+  bool _summary = false;
 
   /// Después de abrir el sobre: sale la luz y las cartas vuelan a su lugar.
   late final AnimationController _flight = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2400),
+    duration: const Duration(milliseconds: 1300),
   );
-
-  bool get _allRevealed => _revealed.length == widget.cardIds.length;
 
   @override
   void dispose() {
@@ -70,12 +78,58 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
 
   void _onTorn() {
     if (_torn) return;
+    HapticFeedback.lightImpact();
     setState(() => _torn = true);
     if (AppMotion.reduced(context)) {
       _flight.value = 1;
     } else {
       _flight.forward();
     }
+  }
+
+  /// Orden de reparto: de la carta más común a la más rara, así la mejor
+  /// queda para el final.
+  List<int> _order(CardCatalog catalog) {
+    int rank(int i) {
+      final card = catalog.byId(widget.cardIds[i])?.card;
+      if (card == null) return -1;
+      return rarityOfCard(card)?.index ?? 99;
+    }
+
+    final order = [for (var i = 0; i < widget.cardIds.length; i++) i];
+    order.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    });
+    return order;
+  }
+
+  /// Toque o deslizamiento sobre la carta de arriba: primero la da vuelta y,
+  /// ya revelada, la manda al costado para mostrar la siguiente. Las raras
+  /// hacen una pausa para lucir su brillo.
+  void _advance(CardCatalog catalog, List<String> ids) {
+    if (!_torn || _summary) return;
+    if (!_topRevealed) {
+      HapticFeedback.lightImpact();
+      setState(() {
+        _topRevealed = true;
+        _revealedAt = DateTime.now();
+      });
+      return;
+    }
+    final card = catalog.byId(ids[_current])?.card;
+    final rare = card != null && (rarityOfCard(card)?.index ?? 99) >= 2;
+    final pause = Duration(milliseconds: rare ? 900 : 350);
+    if (DateTime.now().difference(_revealedAt) < pause) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      if (_current + 1 >= ids.length) {
+        _summary = true;
+      } else {
+        _current++;
+        _topRevealed = false;
+      }
+    });
   }
 
   /// Color del brillo del sobre: el de la mejor carta que trae.
@@ -104,74 +158,398 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
     return catalog.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Text('Could not load cards: $error'),
-      data: (catalog) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _allRevealed
-                ? '\u{1F389} PACK OPENED SUCCESSFULLY!'
-                : _torn
-                ? 'Tap a card to flip it'
-                : 'Drag across the top of the pack to tear it open',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: _allRevealed ? AppColors.success : AppColors.lavender,
-            ),
+      data: (catalog) => _content(catalog, cardHeight),
+    );
+  }
+
+  Widget _content(CardCatalog catalog, double cardHeight) {
+    final order = _order(catalog);
+    final ids = [for (final i in order) widget.cardIds[i]];
+    final count = ids.length;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _summary
+              ? '\u{1F389} PACK OPENED SUCCESSFULLY!'
+              : _torn
+              ? 'Tap the card to flip it, then swipe it away'
+              : 'Drag across the top of the pack to tear it open',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: _summary ? AppColors.success : AppColors.lavender,
           ),
-          const SizedBox(height: 16),
+        ),
+        const SizedBox(height: 4),
+        // Contador de cartas, como 3/5.
+        SizedBox(
+          height: 22,
+          child: _torn && !_summary
+              ? Text(
+                  '${_current + 1}/$count',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.lavender,
+                  ),
+                )
+              : null,
+        ),
+        const SizedBox(height: 8),
+        if (_summary)
           _Stage(
-            cardIds: widget.cardIds,
+            cardIds: ids,
+            catalog: catalog,
+            cardHeight: cardHeight,
+            flight: const AlwaysStoppedAnimation<double>(1),
+            torn: true,
+            glow: _bestColor(catalog),
+            revealed: {for (var i = 0; i < count; i++) i},
+            onTorn: () {},
+            onFlip: (_) {},
+          )
+        else
+          _StackStage(
+            cardIds: ids,
             catalog: catalog,
             cardHeight: cardHeight,
             flight: _flight,
             torn: _torn,
             glow: _bestColor(catalog),
-            revealed: _revealed,
+            current: _current,
+            topRevealed: _topRevealed,
             onTorn: _onTorn,
-            onFlip: (i) => setState(() => _revealed.add(i)),
+            onAdvance: () => _advance(catalog, ids),
           ),
-          if (_torn && !_allRevealed)
-            Align(
-              child: TextButton(
-                onPressed: () => setState(
-                  () => _revealed.addAll([
-                    for (var i = 0; i < widget.cardIds.length; i++) i,
-                  ]),
+        if (_torn && !_summary)
+          Align(
+            child: TextButton(
+              onPressed: () => setState(() {
+                _summary = true;
+                _topRevealed = true;
+              }),
+              child: const Text('Reveal all'),
+            ),
+          ),
+        if (_summary) ...[
+          const SizedBox(height: 16),
+          RaritySummary(cards: [for (final id in ids) catalog.byId(id)!.card]),
+          const SizedBox(height: 16),
+          if (widget.error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                widget.error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.error),
+              ),
+            ),
+          if (widget.onBuyAnother != null)
+            GradientButton(
+              onPressed: widget.onBuyAnother,
+              style: GradientButtonStyle.secondary,
+              child: const Text('Buy Another Pack'),
+            ),
+          TextButton(
+            onPressed: widget.onDone,
+            child: const Text('Done & Return to Deck'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Escenario de la apertura: el sobre sellado y, una vez cortado, el mazo de
+/// cartas que sube desde adentro. La carta de arriba se da vuelta al tocarla
+/// y se manda al costado deslizándola.
+class _StackStage extends StatelessWidget {
+  const _StackStage({
+    required this.cardIds,
+    required this.catalog,
+    required this.cardHeight,
+    required this.flight,
+    required this.torn,
+    required this.glow,
+    required this.current,
+    required this.topRevealed,
+    required this.onTorn,
+    required this.onAdvance,
+  });
+
+  final List<String> cardIds;
+  final CardCatalog catalog;
+  final double cardHeight;
+  final Animation<double> flight;
+  final bool torn;
+  final Color glow;
+  final int current;
+  final bool topRevealed;
+  final VoidCallback onTorn;
+  final VoidCallback onAdvance;
+
+  @override
+  Widget build(BuildContext context) {
+    final stageHeight = cardHeight * 1.5 + 30;
+    final packHeight = max(120.0, stageHeight - 30);
+    return SizedBox(
+      height: stageHeight,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          // Brillo del color de la mejor carta al abrirse.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: flight,
+                builder: (context, _) {
+                  final k = sin(pi * (flight.value / 0.8).clamp(0.0, 1.0));
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        radius: 0.75,
+                        colors: [
+                          glow.withValues(alpha: 0.45 * k),
+                          glow.withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          // El sobre vacío se hunde y se desvanece cuando salen las cartas.
+          AnimatedBuilder(
+            animation: flight,
+            builder: (context, child) {
+              final t = flight.value;
+              final k = ((t - 0.35) / 0.4).clamp(0.0, 1.0);
+              if (k >= 1) return const SizedBox.shrink();
+              return Opacity(
+                opacity: 1 - k,
+                child: Transform.translate(
+                  offset: Offset(0, 70 * Curves.easeIn.transform(k)),
+                  child: child,
                 ),
-                child: const Text('Reveal all'),
+              );
+            },
+            child: IgnorePointer(
+              ignoring: torn,
+              child: TearablePack(
+                key: const ValueKey('pack-sealed'),
+                height: packHeight,
+                glow: glow,
+                onTorn: onTorn,
               ),
             ),
-          if (_allRevealed) ...[
-            const SizedBox(height: 16),
-            RaritySummary(
-              cards: [for (final id in widget.cardIds) catalog.byId(id)!.card],
-            ),
-            const SizedBox(height: 16),
-            if (widget.error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  widget.error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.error),
-                ),
+          ),
+          if (torn)
+            AnimatedBuilder(
+              animation: flight,
+              builder: (context, child) {
+                // Las cartas suben desde el sobre abierto y se acomodan.
+                final t = Curves.easeOutCubic.transform(
+                  (flight.value / 0.6).clamp(0.0, 1.0),
+                );
+                return Opacity(
+                  opacity: (t * 3).clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - t) * cardHeight * 0.9),
+                    child: child,
+                  ),
+                );
+              },
+              child: _CardStack(
+                cardIds: cardIds,
+                catalog: catalog,
+                cardHeight: cardHeight,
+                current: current,
+                topRevealed: topRevealed,
+                onAdvance: onAdvance,
               ),
-            if (widget.onBuyAnother != null)
-              GradientButton(
-                onPressed: widget.onBuyAnother,
-                style: GradientButtonStyle.secondary,
-                child: const Text('Buy Another Pack'),
-              ),
-            TextButton(
-              onPressed: widget.onDone,
-              child: const Text('Done & Return to Deck'),
             ),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// El mazo de cartas: la de arriba se puede tocar o deslizar; las de abajo
+/// asoman un poco. Al mandar una al costado, sale volando y se desvanece.
+class _CardStack extends StatefulWidget {
+  const _CardStack({
+    required this.cardIds,
+    required this.catalog,
+    required this.cardHeight,
+    required this.current,
+    required this.topRevealed,
+    required this.onAdvance,
+  });
+
+  final List<String> cardIds;
+  final CardCatalog catalog;
+  final double cardHeight;
+  final int current;
+  final bool topRevealed;
+  final VoidCallback onAdvance;
+
+  @override
+  State<_CardStack> createState() => _CardStackState();
+}
+
+class _CardStackState extends State<_CardStack> {
+  final List<({int id, double dir})> _leaving = [];
+  int _nextId = 0;
+  final Map<int, int> _leavingIndex = {};
+
+  @override
+  void didUpdateWidget(_CardStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.current > oldWidget.current) {
+      final id = _nextId++;
+      _leavingIndex[id] = oldWidget.current;
+      _leaving.add((id: id, dir: id.isEven ? 1.0 : -1.0));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cardHeight = widget.cardHeight;
+    final width = cardHeight * cardAspectRatio;
+    final remaining = widget.cardIds.length - widget.current;
+    final behind = min(2, remaining - 1);
+    return SizedBox(
+      width: width * 1.1,
+      height: cardHeight + 20,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          for (var d = behind; d >= 1; d--)
+            Transform.translate(
+              offset: Offset(0, -d * 7.0),
+              child: Transform.scale(
+                scale: 1 - d * 0.045,
+                child: FlipRevealCard(
+                  animation: const AlwaysStoppedAnimation<double>(0),
+                  card: widget.catalog
+                      .byId(widget.cardIds[widget.current + d])!
+                      .card,
+                  catalog: widget.catalog,
+                  height: cardHeight,
+                ),
+              ),
+            ),
+          for (final leaving in _leaving)
+            _FlickOut(
+              key: ValueKey('flick-${leaving.id}'),
+              dir: leaving.dir,
+              distance: width * 2,
+              onDone: () => setState(() {
+                _leaving.remove(leaving);
+                _leavingIndex.remove(leaving.id);
+              }),
+              child: FlipRevealCard(
+                animation: const AlwaysStoppedAnimation<double>(1),
+                card: widget.catalog
+                    .byId(widget.cardIds[_leavingIndex[leaving.id]!])!
+                    .card,
+                catalog: widget.catalog,
+                height: cardHeight,
+              ),
+            ),
+          if (remaining > 0)
+            GestureDetector(
+              key: ValueKey('stack-top-${widget.current}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onAdvance,
+              onHorizontalDragEnd: (details) {
+                if ((details.primaryVelocity ?? 0).abs() > 200) {
+                  widget.onAdvance();
+                }
+              },
+              child: _FlipCard(
+                key: ValueKey('pack-card-${widget.current}'),
+                card: widget.catalog.byId(widget.cardIds[widget.current])!.card,
+                catalog: widget.catalog,
+                height: cardHeight,
+                revealed: widget.topRevealed,
+                onTap: widget.onAdvance,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Manda una carta al costado: se desliza girando y se desvanece.
+class _FlickOut extends StatefulWidget {
+  const _FlickOut({
+    super.key,
+    required this.dir,
+    required this.distance,
+    required this.onDone,
+    required this.child,
+  });
+
+  final double dir;
+  final double distance;
+  final VoidCallback onDone;
+  final Widget child;
+
+  @override
+  State<_FlickOut> createState() => _FlickOutState();
+}
+
+class _FlickOutState extends State<_FlickOut>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) widget.onDone();
+    });
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final t = Curves.easeIn.transform(_controller.value);
+        return IgnorePointer(
+          child: Opacity(
+            opacity: 1 - t,
+            child: Transform.translate(
+              offset: Offset(widget.dir * widget.distance * t, -30 * t),
+              child: Transform.rotate(
+                angle: widget.dir * 0.5 * t,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

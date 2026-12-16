@@ -344,7 +344,7 @@ class _PackView3DState extends State<PackView3D> {
                     if (tear > 0)
                       Positioned(
                         left: width * 0.08,
-                        right: width * 0.08,
+                        width: width * 0.84 * tear.clamp(0.05, 1.0),
                         top: stripHeight - 8,
                         height: 16,
                         child: DecoratedBox(

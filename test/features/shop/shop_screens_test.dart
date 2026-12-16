@@ -58,6 +58,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 3000));
   }
 
+  /// Manda al costado la carta de arriba, ya revelada (espera la pausa de
+  /// las raras).
+  Future<void> flick(WidgetTester tester, int index) async {
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.tap(find.byKey(ValueKey('pack-card-$index')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+  }
+
   group('PackOpeningView', () {
     Future<void> pumpOpening(
       WidgetTester tester, {
@@ -87,7 +96,7 @@ void main() {
           ),
         ),
       );
-      await pumpUntil(tester, find.byKey(const ValueKey('pack-card-0')));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
     }
 
     Future<void> flip(WidgetTester tester, int index) async {
@@ -100,6 +109,7 @@ void main() {
 
     testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
       await pumpOpening(tester);
+      await tearOpen(tester);
 
       expect(find.byType(CardBackImage), findsNWidgets(3));
       expect(find.byType(CardView), findsNothing);
@@ -125,6 +135,7 @@ void main() {
 
       for (var i = 0; i < 3; i++) {
         await flip(tester, i);
+        await flick(tester, i);
       }
 
       expect(find.textContaining('PACK OPENED SUCCESSFULLY!'), findsOneWidget);
@@ -179,6 +190,7 @@ void main() {
         await tester.tap(find.byKey(ValueKey('pack-card-$i')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
+        await flick(tester, i);
       }
     }
 

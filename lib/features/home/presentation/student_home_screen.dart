@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
+import '../../../core/widgets/hover_lift.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/presentation/catalog_screen.dart';
@@ -231,7 +234,7 @@ class _TopBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
             color: AppColors.panel,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(color: AppColors.panelBorder, width: 1.5),
           ),
           child: Row(
@@ -241,12 +244,9 @@ class _TopBar extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 '${coins ?? '…'}',
-                style: const TextStyle(
-                  fontFamily: 'Fredoka',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.orange,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: AppColors.orange),
               ),
             ],
           ),
@@ -280,11 +280,7 @@ class _TopBar extends StatelessWidget {
             backgroundColor: AppColors.lavender,
             foregroundColor: AppColors.onLavender,
             minimumSize: const Size(minTouchTarget, minTouchTarget),
-            textStyle: const TextStyle(
-              fontFamily: 'Fredoka',
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+            textStyle: Theme.of(context).textTheme.titleSmall,
           ),
         ),
       ],
@@ -306,7 +302,7 @@ class _AccountChip extends StatelessWidget {
       padding: const EdgeInsets.only(left: 14, right: 4),
       decoration: BoxDecoration(
         color: AppColors.panel,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: AppColors.panelBorder, width: 1.5),
       ),
       child: Row(
@@ -389,7 +385,18 @@ class _MenuLayoutState extends State<_MenuLayout>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: _total,
-  )..forward();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Con "reducir animaciones" los elementos aparecen ya en su lugar.
+    if (AppMotion.reduced(context)) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      _controller.forward();
+    }
+  }
 
   @override
   void dispose() {
@@ -402,7 +409,11 @@ class _MenuLayoutState extends State<_MenuLayout>
     final end = start + _each / _total.inMilliseconds;
     final curve = CurvedAnimation(
       parent: _controller,
-      curve: Interval(start, end.clamp(0, 1).toDouble(), curve: Curves.easeOut),
+      curve: Interval(
+        start,
+        end.clamp(0, 1).toDouble(),
+        curve: AppMotion.enterCurve,
+      ),
     );
     return FadeTransition(
       opacity: curve,
@@ -479,58 +490,6 @@ class _MenuLayoutState extends State<_MenuLayout>
   }
 }
 
-/// Envuelve una tarjeta para que suba un poco y brille al pasar el mouse o
-/// al enfocarla con el teclado (200 ms).
-class _Lift extends StatefulWidget {
-  const _Lift({required this.child, this.glowColor = AppColors.accent});
-
-  final Widget child;
-  final Color glowColor;
-
-  @override
-  State<_Lift> createState() => _LiftState();
-}
-
-class _LiftState extends State<_Lift> {
-  bool _active = false;
-
-  void _set(bool value) {
-    if (_active != value) setState(() => _active = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => _set(true),
-      onExit: (_) => _set(false),
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: _set,
-        child: AnimatedSlide(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          offset: _active ? const Offset(0, -0.03) : Offset.zero,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: widget.glowColor.withValues(alpha: _active ? 0.55 : 0),
-                  blurRadius: _active ? 24 : 0,
-                ),
-              ],
-            ),
-            child: widget.child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Tarjeta alta: título centrado y el ícono grande abajo. Con [glow], un
 /// brillo naranja suave la marca como la acción principal.
 class _BigCard extends StatelessWidget {
@@ -577,7 +536,7 @@ class _BigCard extends StatelessWidget {
                 height: 72,
                 decoration: BoxDecoration(
                   color: item.accent.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: Icon(
                   item.icon,
@@ -592,13 +551,13 @@ class _BigCard extends StatelessWidget {
         ),
       ),
     );
-    return _Lift(
+    return HoverLift(
       glowColor: glow ? AppColors.orange : AppColors.accent,
       child: glow
           ? DecoratedBox(
               // Brillo naranja suave y fijo, siempre visible.
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 boxShadow: [
                   BoxShadow(
                     color: AppColors.orange.withValues(alpha: 0.25),
@@ -621,7 +580,7 @@ class _SmallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Lift(
+    return HoverLift(
       child: Semantics(
         button: true,
         label: item.label,

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_dimens.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import '../codes_providers.dart';
 import '../redemption_counts_provider.dart';
 import '../domain/reward_code.dart';
@@ -26,7 +29,7 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
   Future<void> _createCode() async {
     final created = await showDialog<RewardCode>(
       context: context,
-      builder: (_) => const _RewardCodeFormDialog(),
+      builder: (_) => const PopIn(child: _RewardCodeFormDialog()),
     );
     if (created == null || !mounted) return;
     ref.invalidate(rewardCodesProvider);
@@ -38,28 +41,32 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final codes = ref.watch(rewardCodesProvider);
     final counts = ref.watch(rewardRedemptionCountsProvider).value ?? const {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-          child: Row(
-            children: [
-              Semantics(
-                header: true,
-                child: Text('Reward codes', style: theme.textTheme.titleMedium),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: _createCode,
-                icon: const Icon(Icons.add),
-                label: const Text('New code'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.md,
+          ),
+          child: Entrance(
+            offset: const Offset(0, -0.2),
+            child: SectionHeader(
+              icon: Icons.card_giftcard,
+              title: 'Reward codes',
+              subtitle: 'Coins and packs for your students',
+              actions: [
+                PanelButton(
+                  onPressed: _createCode,
+                  icon: Icons.add,
+                  label: 'New code',
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -72,12 +79,21 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
             data: (codes) => codes.isEmpty
                 ? const _Message('No reward codes yet. Create the first one.')
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.xl,
+                      0,
+                      AppSpacing.xl,
+                      AppSpacing.lg,
+                    ),
                     itemCount: codes.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) => _RewardCodeTile(
-                      code: codes[index],
-                      redeemed: counts[codes[index].code] ?? 0,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (_, index) => Entrance(
+                      index: index,
+                      child: _RewardCodeTile(
+                        code: codes[index],
+                        redeemed: counts[codes[index].code] ?? 0,
+                      ),
                     ),
                   ),
           ),
@@ -109,21 +125,88 @@ class _RewardCodeTile extends StatelessWidget {
     final accounts = spec.maxRedemptions == 1
         ? '1 account can redeem it'
         : '${spec.maxRedemptions} accounts can redeem it';
-    return Card(
-      child: ListTile(
-        leading: Icon(switch (spec.kind) {
-          RewardKind.coins => Icons.monetization_on_outlined,
-          RewardKind.envelope => Icons.inventory_2_outlined,
-        }),
-        title: Text(
-          code.code,
-          style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.2),
-        ),
-        subtitle: Text('$reward · $accounts'),
-        trailing: Text(
-          'Redeemed $redeemed of ${spec.maxRedemptions}',
-          style: theme.textTheme.bodyMedium,
-        ),
+    final isCoins = spec.kind == RewardKind.coins;
+    final accent = isCoins ? AppColors.primaryStart : AppColors.magenta;
+    final fraction = spec.maxRedemptions == 0
+        ? 0.0
+        : redeemed / spec.maxRedemptions;
+    return HoverCard(
+      accent: accent,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
+      ),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isCoins
+                      ? const [AppColors.primaryStart, AppColors.primaryEnd]
+                      : const [AppColors.accent, AppColors.magenta],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.45),
+                    blurRadius: 14,
+                  ),
+                ],
+              ),
+              child: Icon(
+                isCoins
+                    ? Icons.monetization_on_outlined
+                    : Icons.inventory_2_outlined,
+                color: isCoins ? AppColors.onPrimary : AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  code.code,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$reward · $accounts',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          SizedBox(
+            width: 190,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Redeemed $redeemed of ${spec.maxRedemptions}',
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                MeterBar(
+                  fraction: fraction,
+                  colors: [accent.withValues(alpha: 0.7), accent],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -217,7 +300,10 @@ class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('New reward code'),
+      title: const DialogTitle(
+        icon: Icons.card_giftcard,
+        text: 'New reward code',
+      ),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -313,10 +399,9 @@ class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        PanelButton(
           onPressed: _submitting ? null : _submit,
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Create code'),
+          label: 'Create code',
         ),
       ],
     );
@@ -344,10 +429,17 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.card_giftcard, size: 56, color: AppColors.lavender),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18),
+          ),
+        ],
       ),
     ),
   );

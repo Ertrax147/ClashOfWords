@@ -472,7 +472,10 @@ class _TiltCardState extends State<TiltCard> {
                     ),
                   ],
                 ),
+                // `passthrough`: el contenido ocupa todo el espacio de la tarjeta;
+                // si no, queda más angosto y el resplandor sobresale.
                 child: Stack(
+                  fit: StackFit.passthrough,
                   children: [
                     widget.child,
                     if (widget.holo)

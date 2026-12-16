@@ -111,7 +111,9 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
           Text(
             _allRevealed
                 ? '\u{1F389} PACK OPENED SUCCESSFULLY!'
-                : 'Tap a card to flip it',
+                : _torn
+                ? 'Tap a card to flip it'
+                : 'Drag across the top of the pack to tear it open',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 18,
@@ -131,17 +133,6 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
             onTorn: _onTorn,
             onFlip: (i) => setState(() => _revealed.add(i)),
           ),
-          if (!_torn)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Drag across the top of the pack to tear it open',
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
-              ),
-            ),
           if (_torn && !_allRevealed)
             Align(
               child: TextButton(

@@ -200,7 +200,7 @@ void main() {
       await pumpDialog(tester, const ShopScreen());
 
       await tester.tap(find.text('Buy Pack for 50 Coins'));
-      await pumpUntil(tester, find.text('Tap a card to flip it'));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
       expect(find.text('50 Coins'), findsOneWidget);
       expect(find.textContaining('PACK OPENED'), findsNothing);
 
@@ -210,7 +210,7 @@ void main() {
       await tester.tap(find.text('Buy Another Pack'));
       await pumpUntil(tester, find.text('0 Coins'));
       expect(find.text('0 Coins'), findsOneWidget);
-      expect(find.text('Tap a card to flip it'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pack-sealed')), findsOneWidget);
 
       await flipAll(tester);
       await tester.tap(find.text('Buy Another Pack'));
@@ -254,9 +254,9 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'PACK1');
       await tester.tap(find.text('Claim Reward'));
-      await pumpUntil(tester, find.text('Tap a card to flip it'));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
 
-      expect(find.text('Tap a card to flip it'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pack-sealed')), findsOneWidget);
       expect(find.text('Buy Another Pack'), findsNothing);
     });
 

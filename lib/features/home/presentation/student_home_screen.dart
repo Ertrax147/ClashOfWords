@@ -9,6 +9,7 @@ import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/card_back.dart';
+import '../../../core/widgets/coins_chip.dart';
 import '../../../core/widgets/hover_lift.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
@@ -231,28 +232,7 @@ class _TopBar extends StatelessWidget {
       spacing: 12,
       runSpacing: 8,
       children: [
-        Container(
-          constraints: const BoxConstraints(minHeight: minTouchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.panel,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(color: AppColors.panelBorder, width: 1.5),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.monetization_on, color: AppColors.orange),
-              const SizedBox(width: 6),
-              Text(
-                '${coins ?? '…'}',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: AppColors.orange),
-              ),
-            ],
-          ),
-        ),
+        CoinsChip(coins: coins),
         IconButton.filled(
           tooltip: 'Shop',
           icon: const Icon(Icons.shopping_bag_outlined),

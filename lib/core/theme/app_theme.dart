@@ -212,6 +212,18 @@ ThemeData buildAppTheme() {
         side: const BorderSide(color: AppColors.panelBorder, width: 1.5),
       ),
     ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.input,
+      contentTextStyle: const TextStyle(
+        fontSize: 16,
+        color: AppColors.textPrimary,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        side: const BorderSide(color: AppColors.panelBorder),
+      ),
+    ),
     dividerTheme: const DividerThemeData(color: AppColors.panelBorder),
   );
 }

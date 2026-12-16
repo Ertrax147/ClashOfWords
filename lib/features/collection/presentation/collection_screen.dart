@@ -4,8 +4,9 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/filter_dropdown.dart';
 import '../../../core/widgets/hover_lift.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
@@ -141,7 +142,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           selected: _type == type,
           onSelected: (_) => setState(() => _type = type),
         ),
-      _FilterDropdown<CardClass?>(
+      FilterDropdown<CardClass?>(
         value: _class,
         hint: 'Class',
         items: [
@@ -151,7 +152,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      _FilterDropdown<Rarity?>(
+      FilterDropdown<Rarity?>(
         value: _rarity,
         hint: 'Rarity',
         items: [
@@ -200,7 +201,10 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         ),
         Expanded(
           child: cards.isEmpty
-              ? const _EmptyState()
+              ? const EmptyState(
+                  title: 'No cards match these filters.',
+                  hint: 'Try another search or clear a filter.',
+                )
               : GridView.builder(
                   padding: const EdgeInsets.only(
                     top: AppSpacing.sm,
@@ -299,74 +303,6 @@ class _CollectionCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Lista desplegable de un filtro, con el mismo fondo, borde y radio que los
-/// campos de texto.
-class _FilterDropdown<T> extends StatelessWidget {
-  const _FilterDropdown({
-    required this.value,
-    required this.hint,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final T value;
-  final String hint;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: minTouchTarget),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.input,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(color: AppColors.panelBorder),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          hint: Text(hint),
-          style: Theme.of(context).textTheme.bodyLarge,
-          items: items,
-          onChanged: onChanged,
-          dropdownColor: AppColors.panel,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          focusColor: Colors.transparent,
-        ),
-      ),
-    );
-  }
-}
-
-/// Nada coincide con los filtros: lo dice y deja ver qué hacer.
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.search_off, size: 48, color: AppColors.lavender),
-          const SizedBox(height: AppSpacing.md),
-          Text('No cards match these filters.', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Try another search or clear a filter.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.lavender,
-            ),
-          ),
-        ],
       ),
     );
   }

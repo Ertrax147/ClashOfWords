@@ -326,74 +326,6 @@ class _CardTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                color: const Color(0xFF100C22),
-                child: Row(
-                  children: [
-                    _ArtButton(
-                      child: IconButton(
-                        tooltip: 'Edit ${card.name}',
-                        onPressed: onEdit,
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 20,
-                        constraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 36,
-                        ),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: _ArtButton(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      active ? 'Active' : 'Disabled',
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: active
-                                                ? AppColors.success
-                                                : AppColors.lavender,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                Semantics(
-                                  label:
-                                      '${active ? 'Disable' : 'Enable'} ${card.name}',
-                                  child: SizedBox(
-                                    width: 46,
-                                    height: 32,
-                                    child: FittedBox(
-                                      child: Switch(
-                                        key: ValueKey('card-switch-${card.id}'),
-                                        value: active,
-                                        onChanged: onChanged,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               Expanded(
                 child: Stack(
                   fit: StackFit.expand,
@@ -406,7 +338,7 @@ class _CardTile extends StatelessWidget {
               ),
               // Placa con el nombre y los datos, bajo el arte.
               Container(
-                height: 60,
+                height: 92,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -431,12 +363,71 @@ class _CardTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
                     ),
-                    Text(
-                      rarity?.name ?? 'Initial Effect',
-                      maxLines: 1,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: accent,
-                      ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        _ArtButton(
+                          child: IconButton(
+                            tooltip: 'Edit ${card.name}',
+                            onPressed: onEdit,
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 20,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: _ArtButton(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          active ? 'Active' : 'Disabled',
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: active
+                                                    ? AppColors.success
+                                                    : AppColors.lavender,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                    Semantics(
+                                      label:
+                                          '${active ? 'Disable' : 'Enable'} ${card.name}',
+                                      child: SizedBox(
+                                        width: 46,
+                                        height: 32,
+                                        child: FittedBox(
+                                          child: Switch(
+                                            key: ValueKey(
+                                              'card-switch-${card.id}',
+                                            ),
+                                            value: active,
+                                            onChanged: onChanged,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_panel.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../history/domain/match_record.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/roster_providers.dart';
 import '../domain/stats_repository.dart';
@@ -71,7 +71,6 @@ class _StatsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final stats = ref.watch(courseStatsProvider(selected.id));
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -80,7 +79,13 @@ class _StatsBody extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Stats', style: theme.textTheme.titleLarge)),
+              const Expanded(
+                child: SectionHeader(
+                  icon: Icons.insights,
+                  title: 'Stats',
+                  subtitle: 'How each course is playing',
+                ),
+              ),
               const _ThisTabletOnly(),
               const SizedBox(width: AppSpacing.md),
               SizedBox(
@@ -185,18 +190,34 @@ class _CourseStatsView extends StatelessWidget {
       children: [
         Row(
           children: [
-            _SummaryTile(label: 'Students', value: '${stats.students.length}'),
-            const SizedBox(width: AppSpacing.md),
             _SummaryTile(
-              label: 'Played at least once',
-              value: '${stats.activeStudents}',
+              index: 0,
+              icon: Icons.groups,
+              label: 'Students',
+              number: stats.students.length,
             ),
             const SizedBox(width: AppSpacing.md),
-            _SummaryTile(label: 'Matches', value: '${stats.played}'),
+            _SummaryTile(
+              index: 1,
+              icon: Icons.sports_esports,
+              label: 'Played at least once',
+              number: stats.activeStudents,
+            ),
             const SizedBox(width: AppSpacing.md),
             _SummaryTile(
+              index: 2,
+              icon: Icons.flag,
+              label: 'Matches',
+              number: stats.played,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            _SummaryTile(
+              index: 3,
+              icon: Icons.emoji_events,
               label: 'Win rate',
-              value: rate == null ? '–' : '$rate%',
+              number: rate,
+              suffix: '%',
+              meter: rate == null ? null : rate / 100,
             ),
           ],
         ),
@@ -207,8 +228,10 @@ class _CourseStatsView extends StatelessWidget {
           child: ListView.separated(
             itemCount: stats.students.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
-            itemBuilder: (_, index) =>
-                _StudentRow(player: stats.students[index]),
+            itemBuilder: (_, index) => Entrance(
+              index: index + 4,
+              child: _StudentRow(player: stats.students[index]),
+            ),
           ),
         ),
       ],
@@ -217,28 +240,87 @@ class _CourseStatsView extends StatelessWidget {
 }
 
 class _SummaryTile extends StatelessWidget {
-  const _SummaryTile({required this.label, required this.value});
+  const _SummaryTile({
+    required this.index,
+    required this.icon,
+    required this.label,
+    required this.number,
+    this.suffix = '',
+    this.meter,
+  });
 
+  final int index;
+  final IconData icon;
   final String label;
-  final String value;
+
+  /// Valor del marcador, o `null` si todavía no hay datos (se ve "–").
+  final int? number;
+  final String suffix;
+
+  /// Relleno de la barra de abajo, entre 0 y 1; sin barra si es `null`.
+  final double? meter;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final style = theme.textTheme.headlineSmall?.copyWith(
+      fontSize: 30,
+      color: AppColors.textPrimary,
+    );
     return Expanded(
-      child: AppPanel(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value, style: theme.textTheme.headlineSmall),
-            Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.lavender,
+      child: Entrance(
+        index: index,
+        child: HoverCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                  child: Icon(icon, color: AppColors.lavender),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    number == null
+                        ? Text('–', style: style)
+                        : CountUp(
+                            value: number!,
+                            style: style,
+                            format: (value) => '$value$suffix',
+                          ),
+                    Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.lavender,
+                      ),
+                    ),
+                    if (meter != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      MeterBar(
+                        fraction: meter!,
+                        colors: const [
+                          AppColors.primaryStart,
+                          AppColors.primaryEnd,
+                        ],
+                        height: 6,
+                      ),
+                    ] else
+                      const SizedBox(height: 10),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -292,17 +374,22 @@ class _StudentRow extends StatelessWidget {
       flex: flex,
       child: Text(text, textAlign: TextAlign.center),
     );
-    return Material(
-      color: AppColors.input,
-      borderRadius: BorderRadius.circular(AppRadius.control),
+    final rateColor = rate == null
+        ? AppColors.lavender
+        : rate >= 60
+        ? AppColors.success
+        : rate >= 40
+        ? AppColors.orange
+        : AppColors.error;
+    return HoverCard(
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: () => showDialog<void>(
           context: context,
-          builder: (_) => _RecentMatchesDialog(player: player),
+          builder: (_) => PopIn(child: _RecentMatchesDialog(player: player)),
         ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: minTouchTarget),
+          constraints: const BoxConstraints(minHeight: minTouchTarget + 8),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: DefaultTextStyle.merge(
@@ -311,18 +398,89 @@ class _StudentRow extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: _nameFlex,
-                    child: Text(
-                      player.username,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    child: Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: AppColors.accent.withValues(
+                              alpha: 0.3,
+                            ),
+                            child: Text(
+                              player.username.isEmpty
+                                  ? '?'
+                                  : player.username[0].toUpperCase(),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            player.username,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   cell('${player.played}', _numberFlex),
-                  cell(
-                    '${player.wins} / ${player.losses} / ${player.draws}',
-                    _numberFlex,
+                  Expanded(
+                    flex: _numberFlex,
+                    child: Text.rich(
+                      textAlign: TextAlign.center,
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${player.wins}',
+                            style: const TextStyle(color: AppColors.success),
+                          ),
+                          const TextSpan(text: ' / '),
+                          TextSpan(
+                            text: '${player.losses}',
+                            style: const TextStyle(color: AppColors.error),
+                          ),
+                          const TextSpan(text: ' / '),
+                          TextSpan(
+                            text: '${player.draws}',
+                            style: const TextStyle(color: AppColors.lavender),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  cell(rate == null ? '–' : '$rate%', _numberFlex),
+                  Expanded(
+                    flex: _numberFlex,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            rate == null ? '–' : '$rate%',
+                            style: TextStyle(
+                              color: rateColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (rate != null) ...[
+                            const SizedBox(height: 4),
+                            MeterBar(
+                              fraction: rate / 100,
+                              colors: [
+                                rateColor.withValues(alpha: 0.7),
+                                rateColor,
+                              ],
+                              height: 5,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                   cell('${player.vsSystem} / ${player.oneVsOne}', _numberFlex),
                   cell(last == null ? 'Never' : _dateText(last), _lastFlex),
                 ],
@@ -349,7 +507,10 @@ class _RecentMatchesDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final matches = ref.watch(recentMatchesProvider(player.username));
     return AlertDialog(
-      title: Text('Recent matches · ${player.username}'),
+      title: DialogTitle(
+        icon: Icons.history,
+        text: 'Recent matches · ${player.username}',
+      ),
       content: SizedBox(
         width: 480,
         child: matches.when(
@@ -411,22 +572,42 @@ class _MatchLine extends StatelessWidget {
       MatchMode.vsSystem => 'vs System',
       MatchMode.localOneVsOne => '1 vs 1',
     };
+    final icon = switch (record.outcome) {
+      MatchOutcome.win => Icons.emoji_events,
+      MatchOutcome.loss => Icons.close,
+      MatchOutcome.draw => Icons.handshake_outlined,
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(label, style: TextStyle(color: color)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.input,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border(left: BorderSide(color: color, width: 4)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              '${record.myTrophies} – ${record.opponentTrophies} · $mode',
-            ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                flex: 2,
+                child: Text(label, style: TextStyle(color: color)),
+              ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  '${record.myTrophies} – ${record.opponentTrophies} · $mode',
+                ),
+              ),
+              Expanded(flex: 3, child: Text(_dateText(record.playedAt))),
+            ],
           ),
-          Expanded(flex: 3, child: Text(_dateText(record.playedAt))),
-        ],
+        ),
       ),
     );
   }

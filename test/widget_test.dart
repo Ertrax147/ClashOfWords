@@ -43,10 +43,19 @@ void main() {
     expect(find.text('Starter Loot'), findsOneWidget);
     expect(find.text('22 Cards'), findsOneWidget);
     await tester.tap(find.text('Open Chest'));
+    // El cofre tiembla y se abre (900 ms); después las cartas salen boca
+    // abajo y "Skip" las revela de golpe.
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('Understood'), findsNothing);
+    await tester.tap(find.text('Skip'));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Understood'), findsOneWidget);
     await tester.tap(find.text('Understood'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('Starter Loot'), findsNothing);
 
     await tester.tap(find.text('Play a Clash'));

@@ -204,6 +204,88 @@ class _PackView3DState extends State<PackView3D> {
     ),
   );
 
+  /// Capas del cuerpo con paralaje: el fondo casi no se mueve, el logo se
+  /// desplaza más y se agranda un poco, y los destellos aún más.
+  Widget _layers(double bodyHeight, Offset tilt) => SizedBox(
+    width: width,
+    height: bodyHeight,
+    child: Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        // Capas con paralaje: el fondo casi no se mueve, el logo se
+        // desplaza más y se agranda un poco, y los destellos aún más.
+        Transform.translate(
+          offset: Offset(-tilt.dx * width * 0.012, -tilt.dy * 5),
+          child: _foil(_packBaseAsset, bodyHeight, tilt),
+        ),
+        Transform.translate(
+          offset: Offset(tilt.dx * width * 0.045, tilt.dy * 12),
+          child: Transform.scale(
+            scale: 1.0 + 0.05 * tilt.distance.clamp(0.0, 1.0),
+            child: Image.asset(
+              _packLogoAsset,
+              width: width,
+              height: bodyHeight,
+              fit: BoxFit.fill,
+            ),
+          ),
+        ),
+        Transform.translate(
+          offset: Offset(tilt.dx * width * 0.085, tilt.dy * 22),
+          child: Opacity(
+            opacity: (0.55 + 0.45 * tilt.distance.clamp(0.0, 1.0)),
+            child: Image.asset(
+              _packSparklesAsset,
+              width: width,
+              height: bodyHeight,
+              fit: BoxFit.fill,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Abomba el cuerpo como una bolsa de papel metálico: se parte en franjas
+  /// verticales y cada una se adelanta y se gira un poco según su lugar, así
+  /// el centro queda más cerca y los costados se doblan hacia atrás.
+  Widget _bulged(double bodyHeight, Offset tilt, Widget content) {
+    const n = 16;
+    final stripWidth = width / n;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (var i = 0; i < n; i++)
+          Positioned(
+            left: i * stripWidth - 0.6,
+            width: stripWidth + 1.2,
+            top: 0,
+            height: bodyHeight,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..translateByDouble(
+                  0,
+                  0,
+                  -pow((i + 0.5) / n * 2 - 1, 2) * 16,
+                  1,
+                )
+                ..rotateY(((i + 0.5) / n * 2 - 1) * 0.2),
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment(-1 + 2 * i / (n - 1), 0),
+                  minWidth: width,
+                  maxWidth: width,
+                  child: content,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final height = widget.height;
@@ -239,42 +321,7 @@ class _PackView3DState extends State<PackView3D> {
 
     final body = Transform.translate(
       offset: Offset(0, stripHeight * 0.12 * tear),
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.none,
-        children: [
-          // Capas con paralaje: el fondo casi no se mueve, el logo se
-          // desplaza más y se agranda un poco, y los destellos aún más.
-          Transform.translate(
-            offset: Offset(-tilt.dx * width * 0.012, -tilt.dy * 5),
-            child: _foil(_packBaseAsset, bodyHeight, tilt),
-          ),
-          Transform.translate(
-            offset: Offset(tilt.dx * width * 0.045, tilt.dy * 12),
-            child: Transform.scale(
-              scale: 1.0 + 0.05 * tilt.distance.clamp(0.0, 1.0),
-              child: Image.asset(
-                _packLogoAsset,
-                width: width,
-                height: bodyHeight,
-                fit: BoxFit.fill,
-              ),
-            ),
-          ),
-          Transform.translate(
-            offset: Offset(tilt.dx * width * 0.085, tilt.dy * 22),
-            child: Opacity(
-              opacity: (0.55 + 0.45 * tilt.distance.clamp(0.0, 1.0)),
-              child: Image.asset(
-                _packSparklesAsset,
-                width: width,
-                height: bodyHeight,
-                fit: BoxFit.fill,
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: _bulged(bodyHeight, tilt, _layers(bodyHeight, tilt)),
     );
     final strip = Transform(
       alignment: Alignment.bottomLeft,
@@ -328,8 +375,8 @@ class _PackView3DState extends State<PackView3D> {
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
-                ..rotateX(-tilt.dy * 0.75 - tear * 0.25)
-                ..rotateY(tilt.dx * 1.05 + tear * 0.35),
+                ..rotateX(-tilt.dy * 0.4 - tear * 0.25)
+                ..rotateY(tilt.dx * 0.62 + tear * 0.35),
               child: SizedBox(
                 width: width,
                 height: height,

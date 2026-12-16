@@ -118,6 +118,13 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         },
     }.toList()..sort((a, b) => a.name.compareTo(b.name));
     final cards = owned.where(_passesFilters).toList();
+    if (owned.isEmpty) {
+      return const EmptyState(
+        icon: Icons.style_outlined,
+        title: 'Your collection is empty.',
+        hint: 'Open a pack in the shop to get your first cards.',
+      );
+    }
 
     final compact = MediaQuery.sizeOf(context).height < 600;
     final filters = <Widget>[

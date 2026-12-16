@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/app_background.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/filter_dropdown.dart';
+import '../../../core/widgets/hover_lift.dart';
 import '../../match/presentation/widgets/card_detail.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../catalog_providers.dart';
@@ -71,20 +77,19 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   Widget build(BuildContext context) {
     final catalogState = ref.watch(catalogProvider);
     return Scaffold(
-      backgroundColor: const Color(0xFF1B2636),
-      appBar: AppBar(
-        title: const Text('Card catalog'),
-        backgroundColor: const Color(0xFF111A27),
-      ),
-      body: catalogState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Text(
-            'Could not load the cards: $error',
-            style: const TextStyle(color: Colors.redAccent),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(title: const Text('Card catalog')),
+      body: AppBackground(
+        child: catalogState.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Text(
+              'Could not load the cards: $error',
+              style: const TextStyle(color: AppColors.error),
+            ),
           ),
+          data: _buildCatalog,
         ),
-        data: _buildCatalog,
       ),
     );
   }
@@ -109,8 +114,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           decoration: const InputDecoration(
             hintText: 'Search by name',
             prefixIcon: Icon(Icons.search),
-            isDense: true,
-            border: OutlineInputBorder(),
           ),
         ),
       ),
@@ -125,10 +128,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           selected: _type == type,
           onSelected: (_) => setState(() => _type = type),
         ),
-      DropdownButton<CardClass?>(
+      FilterDropdown<CardClass?>(
         value: _class,
-        hint: const Text('Class'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Class',
         items: [
           const DropdownMenuItem(child: Text('Any Class')),
           for (final cardClass in classes)
@@ -136,10 +138,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      DropdownButton<Rarity?>(
+      FilterDropdown<Rarity?>(
         value: _rarity,
-        hint: const Text('Rarity'),
-        dropdownColor: const Color(0xFF111A27),
+        hint: 'Rarity',
         items: [
           const DropdownMenuItem(child: Text('Any Rarity')),
           for (final rarity in Rarity.values)
@@ -152,14 +153,16 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       ),
       Text(
         '${cards.length} of ${catalog.cards.length} cards',
-        style: const TextStyle(color: Colors.white54),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
       ),
     ];
 
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.all(compact ? 6 : 12),
+          padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.lg),
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
           child: compact
@@ -184,30 +187,40 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         ),
         Expanded(
           child: cards.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No cards match these filters.',
-                    style: TextStyle(color: Colors.white54),
-                  ),
+              ? const EmptyState(
+                  title: 'No cards match these filters.',
+                  hint: 'Try another search or clear a filter.',
                 )
               : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                  ),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 170,
                     childAspectRatio: cardAspectRatio,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
+                    crossAxisSpacing: AppSpacing.md,
+                    mainAxisSpacing: AppSpacing.md,
                   ),
                   itemCount: cards.length,
                   itemBuilder: (context, index) {
                     final card = cards[index];
                     return LayoutBuilder(
-                      builder: (context, constraints) => CardView(
-                        card: card,
-                        catalog: catalog,
-                        height: constraints.maxHeight,
-                        onTap: () => showCardDetail(context, card, catalog),
-                      ),
+                      builder: (context, constraints) {
+                        void open() => showCardDetail(context, card, catalog);
+                        return HoverLift(
+                          radius: constraints.maxHeight * 0.04,
+                          onActivate: open,
+                          child: CardView(
+                            card: card,
+                            catalog: catalog,
+                            height: constraints.maxHeight,
+                            onTap: open,
+                          ),
+                        );
+                      },
                     );
                   },
                 ),

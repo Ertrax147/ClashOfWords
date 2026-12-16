@@ -224,6 +224,22 @@ ThemeData buildAppTheme() {
         side: const BorderSide(color: AppColors.panelBorder),
       ),
     ),
+    tabBarTheme: const TabBarThemeData(
+      labelColor: AppColors.orange,
+      unselectedLabelColor: AppColors.lavender,
+      indicatorColor: AppColors.orange,
+      dividerColor: AppColors.panelBorder,
+      labelStyle: TextStyle(
+        fontFamily: _heading,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelStyle: TextStyle(
+        fontFamily: _heading,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
     dividerTheme: const DividerThemeData(color: AppColors.panelBorder),
   );
 }

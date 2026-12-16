@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_dimens.dart';
+import '../../presentation/widgets/game_ui.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import '../codes_providers.dart';
 import '../redemption_counts_provider.dart';
 import '../domain/reward_code.dart';
@@ -26,7 +30,7 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
   Future<void> _createCode() async {
     final created = await showDialog<RewardCode>(
       context: context,
-      builder: (_) => const _RewardCodeFormDialog(),
+      builder: (_) => const PopIn(child: _RewardCodeFormDialog()),
     );
     if (created == null || !mounted) return;
     ref.invalidate(rewardCodesProvider);
@@ -38,28 +42,33 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final codes = ref.watch(rewardCodesProvider);
     final counts = ref.watch(rewardRedemptionCountsProvider).value ?? const {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-          child: Row(
-            children: [
-              Semantics(
-                header: true,
-                child: Text('Reward codes', style: theme.textTheme.titleMedium),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: _createCode,
-                icon: const Icon(Icons.add),
-                label: const Text('New code'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.md,
+          ),
+          child: Entrance(
+            offset: const Offset(0, -0.2),
+            child: SectionHeader(
+              icon: Icons.card_giftcard,
+              title: 'Reward codes',
+              subtitle: 'Coins and packs for your students',
+              actions: [
+                if (!(codes.value?.isEmpty ?? false))
+                  PanelButton(
+                    onPressed: _createCode,
+                    icon: Icons.add,
+                    label: 'New code',
+                  ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -70,14 +79,32 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
               onRetry: () => ref.invalidate(rewardCodesProvider),
             ),
             data: (codes) => codes.isEmpty
-                ? const _Message('No reward codes yet. Create the first one.')
+                ? EmptyIllustration(
+                    icon: Icons.card_giftcard,
+                    title: 'No reward codes yet. Create the first one.',
+                    hint: 'Codes give your students coins or card packs.',
+                    action: PanelButton(
+                      onPressed: _createCode,
+                      icon: Icons.add,
+                      label: 'New code',
+                    ),
+                  )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.xl,
+                      0,
+                      AppSpacing.xl,
+                      AppSpacing.lg,
+                    ),
                     itemCount: codes.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) => _RewardCodeTile(
-                      code: codes[index],
-                      redeemed: counts[codes[index].code] ?? 0,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (_, index) => Entrance(
+                      index: index,
+                      child: _RewardCodeTile(
+                        code: codes[index],
+                        redeemed: counts[codes[index].code] ?? 0,
+                      ),
                     ),
                   ),
           ),
@@ -109,21 +136,106 @@ class _RewardCodeTile extends StatelessWidget {
     final accounts = spec.maxRedemptions == 1
         ? '1 account can redeem it'
         : '${spec.maxRedemptions} accounts can redeem it';
-    return Card(
-      child: ListTile(
-        leading: Icon(switch (spec.kind) {
-          RewardKind.coins => Icons.monetization_on_outlined,
-          RewardKind.envelope => Icons.inventory_2_outlined,
-        }),
-        title: Text(
-          code.code,
-          style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.2),
-        ),
-        subtitle: Text('$reward · $accounts'),
-        trailing: Text(
-          'Redeemed $redeemed of ${spec.maxRedemptions}',
-          style: theme.textTheme.bodyMedium,
-        ),
+    final isCoins = spec.kind == RewardKind.coins;
+    final accent = isCoins ? AppColors.primaryStart : AppColors.magenta;
+    final fraction = spec.maxRedemptions == 0
+        ? 0.0
+        : redeemed / spec.maxRedemptions;
+    final done = redeemed >= spec.maxRedemptions && spec.maxRedemptions > 0;
+    return TicketCard(
+      accent: accent,
+      stub: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          ShaderMask(
+            shaderCallback: (rect) => LinearGradient(
+              colors: isCoins
+                  ? const [AppColors.primaryStart, AppColors.primaryEnd]
+                  : const [Color(0xFFE9D5FF), AppColors.magenta],
+            ).createShader(rect),
+            blendMode: BlendMode.srcIn,
+            child: ExcludeSemantics(
+              child: Text(
+                '${spec.amount}',
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: Colors.white,
+                  height: 1,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCoins
+                      ? Icons.monetization_on_outlined
+                      : Icons.inventory_2_outlined,
+                  size: 16,
+                  color: gold,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  isCoins ? 'COINS' : (spec.amount == 1 ? 'PACK' : 'PACKS'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: gold,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  code.code,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    letterSpacing: 2.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$reward · $accounts',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          SizedBox(
+            width: 190,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Redeemed $redeemed of ${spec.maxRedemptions}',
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: done ? AppColors.success : AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                MeterBar(
+                  fraction: fraction,
+                  colors: [accent.withValues(alpha: 0.7), accent],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -217,7 +329,10 @@ class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('New reward code'),
+      title: const DialogTitle(
+        icon: Icons.card_giftcard,
+        text: 'New reward code',
+      ),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -313,10 +428,9 @@ class _RewardCodeFormDialogState extends ConsumerState<_RewardCodeFormDialog> {
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        PanelButton(
           onPressed: _submitting ? null : _submit,
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Create code'),
+          label: 'Create code',
         ),
       ],
     );
@@ -332,25 +446,6 @@ class _Loading extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: CircularProgressIndicator(semanticsLabel: label));
-}
-
-/// Mensaje para la lista vacía.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18),
-      ),
-    ),
-  );
 }
 
 /// Mensaje de error de carga con la opción de reintentar.

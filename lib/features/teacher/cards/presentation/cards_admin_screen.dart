@@ -4,12 +4,13 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
-import '../../../../core/widgets/app_panel.dart';
-import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
+import '../../presentation/widgets/game_ui.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import 'card_editor_dialogs.dart';
+import 'card_inspector.dart';
 
 /// Tipo de carta para filtrar la lista.
 enum _TypeFilter {
@@ -127,99 +128,128 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
                 AppSpacing.lg,
                 AppSpacing.sm,
               ),
-              child: Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text('Cards', style: theme.textTheme.titleMedium),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      if (await showNewCardDialog(context) && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Card created.')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('New card'),
-                  ),
-                  Text(
-                    '${catalog.entries.length} cards · $disabled disabled',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.lavender,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 220,
-                    child: TextField(
-                      key: const ValueKey('cards-search-field'),
-                      onChanged: (value) => setState(() => _query = value),
-                      decoration: const InputDecoration(
-                        hintText: 'Search by name',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                    ),
-                  ),
-                  FilterDropdown<_TypeFilter>(
-                    value: _type,
-                    hint: 'Type',
-                    items: [
-                      for (final type in _TypeFilter.values)
-                        DropdownMenuItem(value: type, child: Text(type.label)),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _type = value ?? _TypeFilter.all),
-                  ),
-                  FilterDropdown<_StatusFilter>(
-                    value: _status,
-                    hint: 'Status',
-                    items: [
-                      for (final status in _StatusFilter.values)
-                        DropdownMenuItem(
-                          value: status,
-                          child: Text(status.label),
+              child: Entrance(
+                offset: const Offset(0, -0.2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionHeader(
+                      icon: Icons.style,
+                      title: 'Cards',
+                      subtitle:
+                          '${catalog.entries.length} cards · $disabled disabled',
+                      actions: [
+                        PanelButton(
+                          icon: Icons.add,
+                          label: 'New card',
+                          onPressed: () async {
+                            if (await showNewCardDialog(context) &&
+                                context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Card created.')),
+                              );
+                            }
+                          },
                         ),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _status = value ?? _StatusFilter.all),
-                  ),
-                ],
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 260,
+                          child: TextField(
+                            key: const ValueKey('cards-search-field'),
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                            decoration: const InputDecoration(
+                              hintText: 'Search by name',
+                              prefixIcon: Icon(Icons.search),
+                            ),
+                          ),
+                        ),
+                        FilterDropdown<_TypeFilter>(
+                          value: _type,
+                          hint: 'Type',
+                          items: [
+                            for (final type in _TypeFilter.values)
+                              DropdownMenuItem(
+                                value: type,
+                                child: Text(type.label),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _type = value ?? _TypeFilter.all),
+                        ),
+                        FilterDropdown<_StatusFilter>(
+                          value: _status,
+                          hint: 'Status',
+                          items: [
+                            for (final status in _StatusFilter.values)
+                              DropdownMenuItem(
+                                value: status,
+                                child: Text(status.label),
+                              ),
+                          ],
+                          onChanged: (value) => setState(
+                            () => _status = value ?? _StatusFilter.all,
+                          ),
+                        ),
+                        Text(
+                          '${shown.length} shown',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.lavender,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: shown.isEmpty
-                  ? const EmptyState(
+                  ? const EmptyIllustration(
+                      icon: Icons.search_off,
                       title: 'No cards match',
                       hint: 'Try another name or filter.',
                     )
-                  : ListView.separated(
+                  : GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
-                        0,
+                        AppSpacing.sm,
                         AppSpacing.lg,
-                        AppSpacing.lg,
+                        AppSpacing.xl,
                       ),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 196,
+                            childAspectRatio: 0.56,
+                            crossAxisSpacing: AppSpacing.lg,
+                            mainAxisSpacing: AppSpacing.lg,
+                          ),
                       itemCount: shown.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.sm),
-                      itemBuilder: (_, index) => _CardRow(
-                        entry: shown[index],
-                        onEdit: () async {
-                          if (await showCardEditorDialog(
-                                context,
-                                shown[index],
-                              ) &&
-                              context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Card saved.')),
-                            );
-                          }
-                        },
-                        onChanged: (active) => _toggle(shown[index], active),
+                      itemBuilder: (_, index) => Entrance(
+                        index: index,
+                        offset: const Offset(0, 0.2),
+                        child: _CardTile(
+                          entry: shown[index],
+                          onEdit: () async {
+                            if (await showCardEditorDialog(
+                                  context,
+                                  shown[index],
+                                ) &&
+                                context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Card saved.')),
+                              );
+                            }
+                          },
+                          onChanged: (active) => _toggle(shown[index], active),
+                        ),
                       ),
                     ),
             ),
@@ -230,9 +260,11 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
   }
 }
 
-/// Una carta de la lista, con su estado y el interruptor para cambiarlo.
-class _CardRow extends StatelessWidget {
-  const _CardRow({
+/// Una carta del catálogo: el arte grande con un marco del color de su Rarity
+/// que brilla y se inclina al pasar el mouse, el nombre abajo y, sobre el
+/// arte, el interruptor de activa/desactivada y el botón de editar.
+class _CardTile extends StatelessWidget {
+  const _CardTile({
     required this.entry,
     required this.onChanged,
     required this.onEdit,
@@ -242,89 +274,211 @@ class _CardRow extends StatelessWidget {
   final VoidCallback onEdit;
   final ValueChanged<bool> onChanged;
 
-  static String _detailOf(GameCard card) => switch (card) {
-    Creature(:final rarity, :final cardClass) =>
-      'Creature · ${rarity.name} · ${cardClass.name}',
-    Item(:final rarity, :final classes) =>
-      'Item · ${rarity.name}'
-          '${classes.isEmpty ? '' : ' · ${classes.map((c) => c.name).join(', ')}'}',
-    Effect(:final rarity) => 'Effect · ${rarity.name}',
-    InitialEffect() => 'Initial Effect',
+  static Rarity? _rarityOf(GameCard card) => switch (card) {
+    Creature(:final rarity) => rarity,
+    Item(:final rarity) => rarity,
+    Effect(:final rarity) => rarity,
+    InitialEffect() => null,
   };
+
+  static const _grey = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 0.55, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final card = entry.card;
     final active = entry.active;
-    return Opacity(
-      opacity: active ? 1 : 0.6,
-      child: AppPanel(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
+    final rarity = _rarityOf(card);
+    final accent = rarity == null ? Colors.amberAccent : rarityColor(rarity);
+    final frameWidth = switch (rarity) {
+      Rarity.epic || Rarity.legendary => 3.5,
+      Rarity.rare => 3.0,
+      _ => 2.5,
+    };
+    final art = Image.asset(
+      entry.imageAsset,
+      fit: BoxFit.cover,
+      cacheWidth: 400,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => const ColoredBox(
+        color: AppColors.input,
+        child: Center(child: Icon(Icons.style_outlined, size: 48)),
+      ),
+    );
+    // Brillo por Rarity: las comunes quedan planas, las raras brillan en el
+    // borde y las épicas y legendarias tienen reflejo holográfico.
+    final shine = switch (rarity) {
+      Rarity.common => 0.0,
+      Rarity.uncommon => 0.14,
+      Rarity.rare => 0.5,
+      Rarity.epic || Rarity.legendary => 0.6,
+      null => 0.5,
+    };
+    return TiltCard(
+      glow: active ? accent : AppColors.panelBorder,
+      enabled: active,
+      glare: rarity != Rarity.common,
+      holo: active && (rarity == Rarity.epic || rarity == Rarity.legendary),
+      idleGlow: active ? shine : 0,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xFF16122A),
+          border: Border.all(
+            color: active ? accent : AppColors.panelBorder,
+            width: frameWidth,
+          ),
         ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                entry.imageAsset,
-                width: 36,
-                height: 50,
-                fit: BoxFit.cover,
-                cacheWidth: 72,
-                excludeFromSemantics: true,
-                errorBuilder: (_, _, _) => const SizedBox(
-                  width: 36,
-                  height: 50,
-                  child: Icon(Icons.style_outlined),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    active
+                        ? art
+                        : ColorFiltered(colorFilter: _grey, child: art),
+                    Positioned.fill(
+                      child: Semantics(
+                        button: true,
+                        label: 'Inspect ${card.name}',
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => showCardInspector(context, entry),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    card.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
+              // Placa con el nombre y los datos, bajo el arte.
+              Container(
+                height: 92,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      accent.withValues(alpha: active ? 0.32 : 0.08),
+                      const Color(0xFF16122A),
+                    ],
                   ),
-                  Text(
-                    _detailOf(card),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.lavender,
+                  border: Border(
+                    top: BorderSide(color: accent.withValues(alpha: 0.6)),
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      card.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        _ArtButton(
+                          child: IconButton(
+                            tooltip: 'Edit ${card.name}',
+                            onPressed: onEdit,
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 20,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: _ArtButton(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          active ? 'Active' : 'Disabled',
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: active
+                                                    ? AppColors.success
+                                                    : AppColors.lavender,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                    Semantics(
+                                      label:
+                                          '${active ? 'Disable' : 'Enable'} ${card.name}',
+                                      child: SizedBox(
+                                        width: 46,
+                                        height: 32,
+                                        child: FittedBox(
+                                          child: Switch(
+                                            key: ValueKey(
+                                              'card-switch-${card.id}',
+                                            ),
+                                            value: active,
+                                            onChanged: onChanged,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Edit ${card.name}',
-              onPressed: onEdit,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            Text(
-              active ? 'Active' : 'Disabled',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: active ? AppColors.success : AppColors.lavender,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Semantics(
-              label: '${active ? 'Disable' : 'Enable'} ${card.name}',
-              child: Switch(
-                key: ValueKey('card-switch-${card.id}'),
-                value: active,
-                onChanged: onChanged,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Cápsula oscura y translúcida para los controles sobre el arte.
+class _ArtButton extends StatelessWidget {
+  const _ArtButton({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFF0E0A1F).withValues(alpha: 0.78),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+    ),
+    child: child,
+  );
 }

@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_panel.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
+import '../../presentation/widgets/game_ui.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';
@@ -32,7 +34,7 @@ class _StudentsCoursesScreenState extends ConsumerState<StudentsCoursesScreen> {
   Future<void> _createCourse() async {
     final course = await showDialog<Course>(
       context: context,
-      builder: (_) => const _CourseFormDialog(),
+      builder: (_) => const PopIn(child: _CourseFormDialog()),
     );
     if (course == null || !mounted) return;
     setState(() => _selectedCourseId = course.id);
@@ -49,7 +51,6 @@ class _StudentsCoursesScreenState extends ConsumerState<StudentsCoursesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final courses = ref.watch(coursesProvider);
     return courses.when(
       loading: () => const _Loading('Loading courses'),
@@ -63,41 +64,62 @@ class _StudentsCoursesScreenState extends ConsumerState<StudentsCoursesScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-              child: Row(
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text('Courses', style: theme.textTheme.titleMedium),
-                  ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: _createCourse,
-                    icon: const Icon(Icons.add),
-                    label: const Text('New course'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.md,
+              ),
+              child: Entrance(
+                offset: const Offset(0, -0.2),
+                child: SectionHeader(
+                  icon: Icons.groups,
+                  title: 'Courses',
+                  subtitle: 'Pick one to manage its students',
+                  actions: [
+                    if (courses.isNotEmpty)
+                      PanelButton(
+                        onPressed: _createCourse,
+                        icon: Icons.add,
+                        label: 'New course',
+                      ),
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: courses.isEmpty
-                  ? const _Message('No courses yet. Create the first one.')
+                  ? EmptyIllustration(
+                      icon: Icons.groups,
+                      title: 'No courses yet. Create the first one.',
+                      hint: 'A course groups the students of a class.',
+                      action: PanelButton(
+                        onPressed: _createCourse,
+                        icon: Icons.add,
+                        label: 'New course',
+                      ),
+                    )
                   : Row(
                       children: [
                         Expanded(
                           flex: 2,
                           child: ListView(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             children: [
-                              for (final course in courses)
-                                _CourseTile(
-                                  course: course,
-                                  selected: course.id == selected?.id,
-                                  onTap: () => setState(
-                                    () => _selectedCourseId = course.id,
+                              for (final (index, course) in courses.indexed)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: Entrance(
+                                    index: index,
+                                    child: _CourseTile(
+                                      course: course,
+                                      selected: course.id == selected?.id,
+                                      onTap: () => setState(
+                                        () => _selectedCourseId = course.id,
+                                      ),
+                                    ),
                                   ),
                                 ),
                             ],
@@ -135,20 +157,41 @@ class _CourseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     selected: selected,
-    child: ListTile(
-      onTap: onTap,
+    child: HoverCard(
       selected: selected,
-      leading: const Icon(Icons.school_outlined),
-      selectedTileColor: AppColors.accent.withValues(alpha: 0.18),
-      selectedColor: AppColors.textPrimary,
-      iconColor: AppColors.lavender,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      title: Text(course.name, style: Theme.of(context).textTheme.titleSmall),
-      subtitle: Text(
-        'Year ${course.year}',
-        style: Theme.of(context).textTheme.bodyMedium,
+      child: ListTile(
+        onTap: onTap,
+        selected: selected,
+        leading: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.quick),
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            gradient: selected
+                ? const LinearGradient(
+                    colors: [AppColors.accent, AppColors.magenta],
+                  )
+                : null,
+            color: selected ? null : AppColors.input,
+          ),
+          child: const Icon(Icons.school_outlined),
+        ),
+        selectedColor: AppColors.textPrimary,
+        iconColor: AppColors.lavender,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        title: Text(course.name, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: Text(
+          'Year ${course.year}',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        trailing: AnimatedOpacity(
+          duration: AppMotion.of(context, AppMotion.quick),
+          opacity: selected ? 1 : 0,
+          child: const Icon(Icons.chevron_right),
+        ),
       ),
     ),
   );
@@ -163,7 +206,7 @@ class _StudentsPane extends ConsumerWidget {
   Future<void> _addStudent(BuildContext context, WidgetRef ref) async {
     final student = await showDialog<StudentAccount>(
       context: context,
-      builder: (_) => _StudentFormDialog(courseId: course.id),
+      builder: (_) => PopIn(child: _StudentFormDialog(courseId: course.id)),
     );
     if (student == null || !context.mounted) return;
     ref.invalidate(studentsProvider(course.id));
@@ -171,27 +214,28 @@ class _StudentsPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final students = ref.watch(studentsProvider(course.id));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(course.name, style: theme.textTheme.titleMedium),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.md,
+          ),
+          child: SectionHeader(
+            icon: Icons.school,
+            title: course.name,
+            subtitle: 'Its students',
+            actions: [
+              if (!(students.value?.isEmpty ?? false))
+                PanelButton(
+                  onPressed: () => _addStudent(context, ref),
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: 'Add student',
                 ),
-              ),
-              FilledButton.icon(
-                onPressed: () => _addStudent(context, ref),
-                icon: const Icon(Icons.person_add_alt_1_outlined),
-                label: const Text('Add student'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              ),
             ],
           ),
         ),
@@ -206,13 +250,33 @@ class _StudentsPane extends ConsumerWidget {
               onRetry: () => ref.invalidate(studentsProvider(course.id)),
             ),
             data: (students) => students.isEmpty
-                ? const _Message('No students yet.')
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                ? EmptyIllustration(
+                    icon: Icons.person_add_alt_1,
+                    title: 'No students yet.',
+                    hint: 'Add the first student of this course.',
+                    action: PanelButton(
+                      onPressed: () => _addStudent(context, ref),
+                      icon: Icons.person_add_alt_1_outlined,
+                      label: 'Add student',
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 330,
+                          mainAxisExtent: 148,
+                          crossAxisSpacing: AppSpacing.md,
+                          mainAxisSpacing: AppSpacing.md,
+                        ),
                     itemCount: students.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) =>
-                        _StudentTile(student: students[index], course: course),
+                    itemBuilder: (_, index) => Entrance(
+                      index: index,
+                      child: _StudentTile(
+                        student: students[index],
+                        course: course,
+                      ),
+                    ),
                   ),
           ),
         ),
@@ -240,7 +304,9 @@ class _StudentTile extends ConsumerWidget {
   Future<void> _move(BuildContext context, WidgetRef ref) async {
     final moved = await showDialog<Course>(
       context: context,
-      builder: (_) => _MoveStudentDialog(student: student, from: course),
+      builder: (_) => PopIn(
+        child: _MoveStudentDialog(student: student, from: course),
+      ),
     );
     if (moved == null || !context.mounted) return;
     ref.invalidate(studentsProvider(moved.id));
@@ -253,7 +319,7 @@ class _StudentTile extends ConsumerWidget {
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final deleted = await showDialog<bool>(
       context: context,
-      builder: (_) => _DeleteStudentDialog(student: student),
+      builder: (_) => PopIn(child: _DeleteStudentDialog(student: student)),
     );
     if (deleted != true || !context.mounted) return;
     _refresh(ref);
@@ -274,63 +340,87 @@ class _StudentTile extends ConsumerWidget {
       loading: () => 'Loading…',
       error: (_, _) => 'Could not load this account.',
     );
-    return AppPanel(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+    Widget action(
+      String tooltip,
+      IconData icon,
+      VoidCallback onTap, {
+      Color? color,
+    }) => IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon),
+      color: color,
+      constraints: const BoxConstraints(
+        minWidth: minTouchTarget,
+        minHeight: minTouchTarget,
       ),
-      child: Row(
+    );
+    return HoverCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const CircleAvatar(
-            backgroundColor: AppColors.input,
-            foregroundColor: AppColors.lavender,
-            child: Icon(Icons.person_outline),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(student.username, style: theme.textTheme.titleSmall),
-                Text(
-                  summary,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.lavender,
-                  ),
+          Row(
+            children: [
+              Medallion(
+                size: 54,
+                letter: student.username.isEmpty
+                    ? '?'
+                    : student.username[0].toUpperCase(),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      student.username,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.lavender,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'View ${student.username}',
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => _StudentDetailsDialog(student: student),
-            ),
-            icon: const Icon(Icons.visibility_outlined),
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Move ${student.username} to another course',
-            onPressed: () => _move(context, ref),
-            icon: const Icon(Icons.drive_file_move_outlined),
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Delete ${student.username}',
-            onPressed: () => _delete(context, ref),
-            icon: const Icon(Icons.delete_outline),
-            color: AppColors.error,
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              action(
+                'View ${student.username}',
+                Icons.visibility_outlined,
+                () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      PopIn(child: _StudentDetailsDialog(student: student)),
+                ),
+              ),
+              action(
+                'Move ${student.username} to another course',
+                Icons.drive_file_move_outlined,
+                () => _move(context, ref),
+              ),
+              action(
+                'Delete ${student.username}',
+                Icons.delete_outline,
+                () => _delete(context, ref),
+                color: AppColors.error,
+              ),
+            ],
           ),
         ],
       ),
@@ -349,7 +439,7 @@ class _StudentDetailsDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final overview = ref.watch(studentOverviewProvider(student.username));
     return AlertDialog(
-      title: Text(student.username),
+      title: DialogTitle(icon: Icons.person, text: student.username),
       content: SizedBox(
         width: 320,
         child: overview.when(
@@ -380,9 +470,9 @@ class _StudentDetailsDialog extends ConsumerWidget {
         ),
       ),
       actions: [
-        FilledButton(
+        PanelButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          label: 'Close',
         ),
       ],
     );
@@ -466,7 +556,10 @@ class _MoveStudentDialogState extends ConsumerState<_MoveStudentDialog> {
     ];
     final selected = _targetId ?? (others.isEmpty ? null : others.first.id);
     return AlertDialog(
-      title: Text('Move ${widget.student.username}'),
+      title: DialogTitle(
+        icon: Icons.drive_file_move_outlined,
+        text: 'Move ${widget.student.username}',
+      ),
       content: SizedBox(
         width: 360,
         child: others.isEmpty
@@ -518,9 +611,9 @@ class _MoveStudentDialogState extends ConsumerState<_MoveStudentDialog> {
           child: const Text('Cancel'),
         ),
         if (others.isNotEmpty)
-          FilledButton(
+          PanelButton(
             onPressed: _submitting ? null : () => _submit(others),
-            child: const Text('Move student'),
+            label: 'Move student',
           ),
       ],
     );
@@ -572,7 +665,10 @@ class _DeleteStudentDialogState extends ConsumerState<_DeleteStudentDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: Text('Delete ${widget.student.username}?'),
+      title: DialogTitle(
+        icon: Icons.delete_outline,
+        text: 'Delete ${widget.student.username}?',
+      ),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -695,7 +791,10 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('New course'),
+      title: const DialogTitle(
+        icon: Icons.add_circle_outline,
+        text: 'New course',
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -754,10 +853,9 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        PanelButton(
           onPressed: _submitting ? null : _submit,
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Create course'),
+          label: 'Create course',
         ),
       ],
     );
@@ -818,7 +916,10 @@ class _StudentFormDialogState extends ConsumerState<_StudentFormDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('Add student'),
+      title: const DialogTitle(
+        icon: Icons.person_add_alt_1,
+        text: 'Add student',
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -863,10 +964,9 @@ class _StudentFormDialogState extends ConsumerState<_StudentFormDialog> {
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        PanelButton(
           onPressed: _submitting ? null : _submit,
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Create student'),
+          label: 'Create student',
         ),
       ],
     );
@@ -882,25 +982,6 @@ class _Loading extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: CircularProgressIndicator(semanticsLabel: label));
-}
-
-/// Mensaje para las listas vacías.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-    ),
-  );
 }
 
 /// Mensaje de error de carga con la opción de reintentar.

@@ -9,6 +9,7 @@ import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/data/models/card_model.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import '../../../catalog/domain/catalog_admin_repository.dart';
+import '../../presentation/widgets/teacher_widgets.dart';
 import '../domain/card_draft.dart';
 
 /// Edita una carta del catálogo: nombre, descripción, traducción, imagen,
@@ -22,7 +23,7 @@ Future<bool> showCardEditorDialog(
 ) async {
   final saved = await showDialog<bool>(
     context: context,
-    builder: (_) => _CardEditorDialog(entry: entry),
+    builder: (_) => PopIn(child: _CardEditorDialog(entry: entry)),
   );
   return saved ?? false;
 }
@@ -34,7 +35,7 @@ Future<bool> showCardEditorDialog(
 Future<bool> showNewCardDialog(BuildContext context) async {
   final saved = await showDialog<bool>(
     context: context,
-    builder: (_) => const _NewCardDialog(),
+    builder: (_) => const PopIn(child: _NewCardDialog()),
   );
   return saved ?? false;
 }
@@ -127,7 +128,10 @@ class _CardEditorDialogState extends ConsumerState<_CardEditorDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: Text('Edit ${widget.entry.card.name}'),
+      title: DialogTitle(
+        icon: Icons.edit_outlined,
+        text: 'Edit ${widget.entry.card.name}',
+      ),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -221,10 +225,7 @@ class _CardEditorDialogState extends ConsumerState<_CardEditorDialog> {
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: const Text('Save changes'),
-        ),
+        PanelButton(onPressed: _saving ? null : _save, label: 'Save changes'),
       ],
     );
   }
@@ -315,7 +316,7 @@ class _NewCardDialogState extends ConsumerState<_NewCardDialog> {
     final draft = _draft;
     final hasDuration = draft.kind != NewCardKind.item;
     return AlertDialog(
-      title: const Text('New card'),
+      title: const DialogTitle(icon: Icons.add_card, text: 'New card'),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
@@ -451,9 +452,9 @@ class _NewCardDialogState extends ConsumerState<_NewCardDialog> {
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        PanelButton(
           onPressed: _saving ? null : () => _save(catalog),
-          child: const Text('Create card'),
+          label: 'Create card',
         ),
       ],
     );

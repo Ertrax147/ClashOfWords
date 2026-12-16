@@ -77,6 +77,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    // Deja terminar la entrada escalonada de las cartas.
+    await tester.pump(const Duration(seconds: 2));
     return (container: container, admin: admin);
   }
 

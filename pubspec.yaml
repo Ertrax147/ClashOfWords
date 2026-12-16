@@ -30,6 +30,7 @@ flutter:
   assets:
     - assets/catalog/
     - assets/cards/
+    - assets/packs/
 
   fonts:
     # Fredoka, licencia SIL OFL 1.1 (fonts.google.com/specimen/Fredoka).

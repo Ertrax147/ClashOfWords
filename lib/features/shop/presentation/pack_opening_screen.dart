@@ -310,7 +310,6 @@ class _Stage extends StatelessWidget {
                     child: Center(
                       child: TearablePack(
                         key: const ValueKey('pack-sealed'),
-                        width: packHeight * 0.68,
                         height: packHeight,
                         glow: glow,
                         onTorn: onTorn,

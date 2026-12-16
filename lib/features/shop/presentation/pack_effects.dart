@@ -3,146 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/card_back.dart';
-
-/// Sobre de foil: el arte del dorso oficial a sangre en todo el frente, con
-/// sellos finos y rayados arriba y abajo, esquinas suaves, un leve abombado y
-/// un reflejo metálico que lo barre. [shine] va de 0 a 1 y mueve el reflejo.
-class SealedPack extends StatelessWidget {
-  /// Crea el sobre con el tamaño dado.
-  const SealedPack({
-    super.key,
-    required this.width,
-    required this.height,
-    this.shine = 0.5,
-    this.glow = AppColors.primaryStart,
-  });
-
-  /// Ancho del sobre.
-  final double width;
-
-  /// Alto del sobre.
-  final double height;
-
-  /// Posición del reflejo, de 0 (izquierda) a 1 (derecha).
-  final double shine;
-
-  /// Color del resplandor que lo rodea.
-  final Color glow;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(width * 0.06);
-    return SizedBox(
-      width: width,
-      height: height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(color: glow.withValues(alpha: 0.35), blurRadius: 24),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // El arte del dorso, a sangre.
-              Image.asset(cardBackAsset, fit: BoxFit.cover),
-              // Abombado: el foil se infla en el centro y se oscurece en los
-              // bordes.
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(-0.2, -0.3),
-                    radius: 1.1,
-                    colors: [
-                      Color(0x26FFFFFF),
-                      Color(0x00000000),
-                      Color(0x66000000),
-                    ],
-                    stops: [0, 0.5, 1],
-                  ),
-                ),
-              ),
-              // Sellos con rayado fino, arriba y abajo.
-              CustomPaint(painter: _CrimpPainter(height * 0.055)),
-              // Reflejo metálico que barre el foil.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(-2.2 + shine * 4.4, -1),
-                    end: Alignment(-0.9 + shine * 4.4, 1),
-                    colors: [
-                      Colors.white.withValues(alpha: 0),
-                      const Color(0xFFBFE9FF).withValues(alpha: 0.22),
-                      Colors.white.withValues(alpha: 0.5),
-                      const Color(0xFFFFD6F2).withValues(alpha: 0.22),
-                      Colors.white.withValues(alpha: 0),
-                    ],
-                    stops: const [0, 0.35, 0.5, 0.65, 1],
-                  ),
-                ),
-              ),
-              // Filo claro en el borde.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 1.2,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Sellos del sobre: dos franjas con rayas verticales finas, como el foil
-/// prensado, con un filo de luz y uno de sombra.
-class _CrimpPainter extends CustomPainter {
-  const _CrimpPainter(this.band);
-
-  final double band;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    void paintBand(double top) {
-      final rect = Rect.fromLTWH(0, top, size.width, band);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x66FFFFFF), Color(0x33C9D2DA), Color(0x66000000)],
-          ).createShader(rect),
-      );
-      final dark = Paint()
-        ..color = Colors.black.withValues(alpha: 0.22)
-        ..strokeWidth = 1;
-      final light = Paint()
-        ..color = Colors.white.withValues(alpha: 0.3)
-        ..strokeWidth = 1;
-      for (var x = 1.0; x < size.width; x += 3) {
-        canvas
-          ..drawLine(Offset(x, top), Offset(x, top + band), dark)
-          ..drawLine(Offset(x + 1, top), Offset(x + 1, top + band), light);
-      }
-    }
-
-    paintBand(0);
-    paintBand(size.height - band);
-  }
-
-  @override
-  bool shouldRepaint(_CrimpPainter old) => old.band != band;
-}
 
 /// Resplandor que late detrás de una carta boca abajo, con el color de su
 /// Rarity: avisa qué tan buena es antes de darla vuelta. Late unas veces y se
@@ -210,29 +70,34 @@ class _PulseAuraState extends State<PulseAura>
   );
 }
 
-/// Perspectiva suave de las piezas 3D (sobre y cartas).
+/// Proporción ancho/alto de la imagen del sobre (`assets/packs`).
+const packAspect = 600 / 1075;
+
+/// Alto de la tira sellada respecto del alto del sobre (59 de 1075 px).
+const _stripFraction = 59 / 1075;
+
+/// Perspectiva de las piezas 3D.
 const _perspective = 0.0017;
 
-/// Alto relativo de la tira que se arranca de arriba del sobre.
-const _stripFraction = 0.17;
+const _packAsset = 'assets/packs/pack.png';
+const _packTopAsset = 'assets/packs/pack-top.png';
+const _packBodyAsset = 'assets/packs/pack-body.png';
 
-/// El sobre en 3D: un cuerpo con grosor que se inclina según [tilt] y, a
-/// medida que [tear] sube de 0 a 1, su tira de arriba se arranca, se tuerce y
-/// se va, y el sobre se abre. Debajo lleva una sombra en el piso que se
-/// mueve con la inclinación.
+/// El sobre en 3D, hecho con la imagen real: se inclina según [tilt] con
+/// perspectiva, un reflejo brillante lo barre según el ángulo y, a medida
+/// que [tear] sube de 0 a 1, la tira sellada de arriba se arranca, sale
+/// girando y el sobre se abre dejando salir luz. Debajo lleva una sombra en
+/// el piso que se mueve con la inclinación.
 class PackView3D extends StatelessWidget {
-  /// Crea el sobre con el tamaño dado.
+  /// Crea el sobre con el [height] dado; el ancho sale de la proporción de la
+  /// imagen.
   const PackView3D({
     super.key,
-    required this.width,
     required this.height,
     required this.tear,
     this.tilt = Offset.zero,
     this.glow = AppColors.primaryStart,
   });
-
-  /// Ancho del sobre.
-  final double width;
 
   /// Alto del sobre.
   final double height;
@@ -243,56 +108,75 @@ class PackView3D extends StatelessWidget {
   /// Inclinación hacia el puntero, de -1 a 1 en cada eje.
   final Offset tilt;
 
-  /// Color del brillo que sale por la abertura: el de la mejor carta.
+  /// Color de la luz que sale por la abertura: el de la mejor carta.
   final Color glow;
+
+  double get width => height * packAspect;
+
+  /// Imagen con un reflejo brillante que la barre, solo sobre sus partes
+  /// opacas.
+  Widget _shiny(String asset, double boxHeight, double bandShift) => ShaderMask(
+    blendMode: BlendMode.srcATop,
+    shaderCallback: (rect) => LinearGradient(
+      begin: Alignment(-2.4 + bandShift * 4.8, -1),
+      end: Alignment(-1.0 + bandShift * 4.8, 1),
+      colors: [
+        Colors.white.withValues(alpha: 0),
+        const Color(0xFFBFF4FF).withValues(alpha: 0.18),
+        Colors.white.withValues(alpha: 0.55),
+        const Color(0xFFFFE9B8).withValues(alpha: 0.18),
+        Colors.white.withValues(alpha: 0),
+      ],
+      stops: const [0, 0.35, 0.5, 0.65, 1],
+    ).createShader(rect),
+    child: Image.asset(
+      asset,
+      width: width,
+      height: boxHeight,
+      fit: BoxFit.fill,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final stripHeight = height * _stripFraction;
-    Widget full() => SealedPack(
-      width: width,
-      height: height,
-      shine: 0.5 + tilt.dx * 0.4,
-      glow: glow,
-    );
-    // Grosor: capas oscuras detrás del sobre, que se ven al inclinarlo.
+    final bodyHeight = height - stripHeight;
+    // El reflejo depende del ángulo: se corre al inclinar el sobre.
+    final band = (0.5 + tilt.dx * 0.45 - tilt.dy * 0.15).clamp(0.0, 1.0);
+
+    // Grosor: copias oscuras con la silueta del sobre, detrás de él, que se
+    // ven al inclinarlo.
     final slabs = [
-      for (var k = 4; k >= 1; k--)
-        Transform(
-          transform: Matrix4.translationValues(0, 0, -k * 1.6),
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: Color.lerp(
-                  const Color(0xFF6F7A86),
-                  const Color(0xFFC9D2DA),
-                  k / 4,
-                ),
+      for (var k = 5; k >= 1; k--)
+        Positioned.fill(
+          child: Transform(
+            transform: Matrix4.translationValues(0, 0, -k * 1.7),
+            child: ColorFiltered(
+              colorFilter: ColorFilter.mode(
+                Color.lerp(
+                  const Color(0xFF062B33),
+                  const Color(0xFF0F5561),
+                  k / 5,
+                )!,
+                BlendMode.srcATop,
               ),
+              child: Image.asset(_packAsset, fit: BoxFit.fill),
             ),
           ),
         ),
     ];
+
     final body = Transform.translate(
-      offset: Offset(0, stripHeight * 0.1 * tear),
-      child: ClipRect(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          heightFactor: 1 - _stripFraction,
-          child: full(),
-        ),
-      ),
+      offset: Offset(0, stripHeight * 0.12 * tear),
+      child: _shiny(_packBodyAsset, bodyHeight, band),
     );
     final strip = Transform(
       alignment: Alignment.bottomLeft,
       transform: Matrix4.identity()
         ..translateByDouble(
           tear * width * 0.7,
-          -tear * stripHeight * 2.2,
-          40 * tear,
+          -tear * stripHeight * 3,
+          50 * tear,
           1,
         )
         ..rotateZ(-tear * 0.9)
@@ -300,15 +184,10 @@ class PackView3D extends StatelessWidget {
         ..rotateX(-tear * 0.7),
       child: Opacity(
         opacity: (1.6 - tear * 1.6).clamp(0.0, 1.0),
-        child: ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: _stripFraction,
-            child: full(),
-          ),
-        ),
+        child: _shiny(_packTopAsset, stripHeight, band),
       ),
     );
+
     return SizedBox(
       width: width,
       height: height + 24,
@@ -320,7 +199,7 @@ class PackView3D extends StatelessWidget {
           Positioned(
             bottom: 0,
             child: Transform.translate(
-              offset: Offset(-tilt.dx * 16, 0),
+              offset: Offset(-tilt.dx * 18, 0),
               child: Container(
                 width: width * 0.8,
                 height: 14,
@@ -351,14 +230,14 @@ class PackView3D extends StatelessWidget {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    for (final slab in slabs) Positioned.fill(child: slab),
+                    ...slabs,
                     // Luz que sale por la abertura al arrancar la tira.
                     if (tear > 0)
                       Positioned(
-                        left: width * 0.04,
-                        right: width * 0.04,
-                        top: stripHeight - 6,
-                        height: 14,
+                        left: width * 0.08,
+                        right: width * 0.08,
+                        top: stripHeight - 8,
+                        height: 16,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(8),
@@ -366,8 +245,8 @@ class PackView3D extends StatelessWidget {
                             boxShadow: [
                               BoxShadow(
                                 color: glow.withValues(alpha: tear),
-                                blurRadius: 28 * tear,
-                                spreadRadius: 6 * tear,
+                                blurRadius: 30 * tear,
+                                spreadRadius: 7 * tear,
                               ),
                             ],
                           ),
@@ -377,7 +256,7 @@ class PackView3D extends StatelessWidget {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      height: height - stripHeight,
+                      height: bodyHeight,
                       child: body,
                     ),
                     Positioned(
@@ -407,16 +286,12 @@ class TearablePack extends StatefulWidget {
   /// Crea el sobre.
   const TearablePack({
     super.key,
-    required this.width,
     required this.height,
     required this.glow,
     required this.onTorn,
   });
 
-  /// Ancho del sobre.
-  final double width;
-
-  /// Alto del sobre.
+  /// Alto del sobre; el ancho sale de la proporción de su imagen.
   final double height;
 
   /// Color del brillo de la abertura.
@@ -498,7 +373,7 @@ class _TearablePackState extends State<TearablePack>
 
   void _setTilt(Offset local) => setState(
     () => _tilt = Offset(
-      (local.dx / widget.width * 2 - 1).clamp(-1.0, 1.0),
+      (local.dx / (widget.height * packAspect) * 2 - 1).clamp(-1.0, 1.0),
       (local.dy / widget.height * 2 - 1).clamp(-1.0, 1.0),
     ),
   );
@@ -532,8 +407,11 @@ class _TearablePackState extends State<TearablePack>
           onPanUpdate: (details) {
             if (_torn) return;
             setState(() {
-              _drag = (_drag + details.delta.dx.abs() / (widget.width * 0.9))
-                  .clamp(0.0, 1.0);
+              _drag =
+                  (_drag +
+                          details.delta.dx.abs() /
+                              ((widget.height * packAspect) * 0.9))
+                      .clamp(0.0, 1.0);
               _tilt = Offset(
                 (details.delta.dx / 12 + _tilt.dx).clamp(-1.0, 1.0),
                 _tilt.dy,
@@ -550,7 +428,6 @@ class _TearablePackState extends State<TearablePack>
             }
           },
           child: PackView3D(
-            width: widget.width,
             height: widget.height,
             tear: _tear,
             tilt: _hovering || _dragging || _torn

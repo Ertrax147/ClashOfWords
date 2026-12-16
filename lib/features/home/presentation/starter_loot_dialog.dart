@@ -257,7 +257,6 @@ class _ChestHero extends StatelessWidget {
               if (t == 0)
                 TearablePack(
                   key: const ValueKey('loot-pack'),
-                  width: 108,
                   height: 160,
                   glow: AppColors.gift,
                   onTorn: onTorn,
@@ -268,7 +267,6 @@ class _ChestHero extends StatelessWidget {
                   child: Transform.translate(
                     offset: Offset(0, 36 * ((t - 0.5) / 0.5).clamp(0.0, 1.0)),
                     child: PackView3D(
-                      width: 108,
                       height: 160,
                       tear: alreadyTorn ? 1 : (t / 0.5).clamp(0.0, 1.0),
                       glow: AppColors.gift,

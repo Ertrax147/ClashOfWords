@@ -253,4 +253,74 @@ void main() {
       },
     );
   });
+
+  group('moveStudent and deleteStudent (CU-14)', () {
+    test(
+      'moving a student changes the course in the roster and the login',
+      () async {
+        final a = await roster.createCourse('5th A', 2026);
+        final b = await roster.createCourse('5th B', 2026);
+        await roster.createStudent('ana', a.id);
+
+        final moved = await roster.moveStudent('Ana ', b.id);
+
+        expect(moved.courseId, b.id);
+        expect(await roster.students(a.id), isEmpty);
+        expect((await roster.students(b.id)).single.username, 'ana');
+        expect((await auth.signInStudent('ana')).courseId, b.id);
+      },
+    );
+
+    test('moving to a missing course or a missing student fails', () async {
+      final a = await roster.createCourse('5th A', 2026);
+      await roster.createStudent('ana', a.id);
+
+      await expectLater(
+        roster.moveStudent('ana', 'nope'),
+        throwsA(
+          isA<RosterException>().having(
+            (e) => e.code,
+            'code',
+            courseNotFoundCode,
+          ),
+        ),
+      );
+      await expectLater(
+        roster.moveStudent('nobody', a.id),
+        throwsA(
+          isA<RosterException>().having(
+            (e) => e.code,
+            'code',
+            studentNotFoundCode,
+          ),
+        ),
+      );
+    });
+
+    test('deleting a student removes the account and its data', () async {
+      final a = await roster.createCourse('5th A', 2026);
+      await roster.createStudent('ana', a.id);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_ana', '{}');
+      await prefs.setString('collection_ana', '{}');
+
+      await roster.deleteStudent('ana');
+
+      expect(await roster.students(a.id), isEmpty);
+      expect(prefs.getString('profile_ana'), isNull);
+      expect(prefs.getString('collection_ana'), isNull);
+      // El nombre queda libre y el login crea una cuenta nueva, sin curso.
+      expect((await auth.signInStudent('ana')).courseId, '');
+      await expectLater(
+        roster.deleteStudent('nobody'),
+        throwsA(
+          isA<RosterException>().having(
+            (e) => e.code,
+            'code',
+            studentNotFoundCode,
+          ),
+        ),
+      );
+    });
+  });
 }

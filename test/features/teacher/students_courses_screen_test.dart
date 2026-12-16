@@ -3,6 +3,7 @@ import 'package:clash_of_words/features/teacher/courses/data/local_roster_reposi
 import 'package:clash_of_words/features/teacher/courses/domain/course.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/student_account.dart';
+import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart'
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/roster_providers.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +39,14 @@ class _FlakyCoursesRoster implements RosterRepository {
   @override
   Future<StudentAccount> createStudent(String username, String courseId) =>
       delegate.createStudent(username, courseId);
+
+  @override
+  Future<StudentAccount> moveStudent(String username, String courseId) =>
+      delegate.moveStudent(username, courseId);
+
+  @override
+  Future<void> deleteStudent(String username) =>
+      delegate.deleteStudent(username);
 }
 
 /// Devuelve un curso pero falla al listar sus estudiantes como API-24.
@@ -62,6 +71,21 @@ class _MissingCourseRoster implements RosterRepository {
     String username,
     String courseId,
   ) async => throw UnimplementedError();
+
+  @override
+  Future<StudentAccount> moveStudent(String username, String courseId) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteStudent(String username) async =>
+      throw UnimplementedError();
+}
+
+/// Saldo y cartas fijos, sin leer el catálogo ni SharedPreferences.
+class _FixedProgress implements StudentProgressRepository {
+  @override
+  Future<StudentOverview> overview(String username) async =>
+      const StudentOverview(coins: 250, totalCards: 22, distinctCards: 20);
 }
 
 double _fontSize(WidgetTester tester, String text) {
@@ -93,6 +117,9 @@ void main() {
       ProviderScope(
         overrides: [
           rosterRepositoryProvider.overrideWith((ref) => repository ?? roster),
+          studentProgressRepositoryProvider.overrideWith(
+            (ref) async => _FixedProgress(),
+          ),
         ],
         child: const MaterialApp(home: Scaffold(body: StudentsCoursesScreen())),
       ),
@@ -198,8 +225,8 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
-  testWidgets('adding a student shows the normalized username without a stale '
-      'coin balance (AC-T009-2, AC-T009-3, CR-02)', (tester) async {
+  testWidgets('adding a student shows the normalized username and the real '
+      'balance of the account (AC-T009-2, AC-T009-3, CR-02)', (tester) async {
     final course = await roster.createCourse('4th grade', 2026);
     await pumpScreen(tester);
 
@@ -213,7 +240,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ana'), findsOneWidget);
-    expect(find.textContaining('coins'), findsNothing);
+    // El saldo sale de la cuenta (perfil y colección), no del roster.
+    expect(find.textContaining('250 coins'), findsOneWidget);
     expect(find.text('No students yet.'), findsNothing);
     final students = await roster.students(course.id);
     expect(students.single.username, 'ana');
@@ -305,5 +333,70 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create student'));
     await tester.pumpAndSettle();
     expect(_fontSize(tester, 'Enter a username.'), greaterThanOrEqualTo(14.0));
+  });
+
+  group('student actions (CU-14)', () {
+    Future<Course> courseWithAna(WidgetTester tester) async {
+      final course = await roster.createCourse('5th A', 2026);
+      await roster.createStudent('ana', course.id);
+      await pumpScreen(tester);
+      return course;
+    }
+
+    testWidgets('a student row shows the coins and cards', (tester) async {
+      await courseWithAna(tester);
+
+      expect(find.text('ana'), findsOneWidget);
+      expect(find.text('250 coins · 22 cards (20 different)'), findsOneWidget);
+    });
+
+    testWidgets('View opens the coins and cards of the student', (
+      tester,
+    ) async {
+      await courseWithAna(tester);
+
+      await tester.tap(find.byTooltip('View ana'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Coins'), findsOneWidget);
+      expect(find.text('250'), findsOneWidget);
+      expect(find.text('Different cards'), findsOneWidget);
+    });
+
+    testWidgets('Delete asks first and then removes the student', (
+      tester,
+    ) async {
+      final course = await courseWithAna(tester);
+
+      await tester.tap(find.byTooltip('Delete ana'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete ana?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect((await roster.students(course.id)), hasLength(1));
+
+      await tester.tap(find.byTooltip('Delete ana'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete student'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No students yet.'), findsOneWidget);
+      expect(await roster.students(course.id), isEmpty);
+    });
+
+    testWidgets('Move changes the course of the student', (tester) async {
+      final from = await courseWithAna(tester);
+      final to = await roster.createCourse('5th B', 2026);
+      await tester.pumpWidget(const SizedBox());
+      await pumpScreen(tester);
+
+      await tester.tap(find.byTooltip('Move ana to another course'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Move student'));
+      await tester.pumpAndSettle();
+
+      expect(await roster.students(from.id), isEmpty);
+      expect((await roster.students(to.id)).single.username, 'ana');
+    });
   });
 }

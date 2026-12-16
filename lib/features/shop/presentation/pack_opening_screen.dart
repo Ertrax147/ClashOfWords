@@ -292,11 +292,12 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
   String _title() {
     if (_summary) return '\u{1F389} PACK OPENED SUCCESSFULLY!';
     if (!_torn) return 'Drag across the top of the pack to tear it open';
-    if (!_bulk) return 'Swipe the card away to see the next one';
+    // En la tienda la pista va abajo, bajo el mazo.
+    if (!_bulk) return '';
     return switch (_stage) {
       _BulkStage.sealed || _BulkStage.dealing => 'Here come your cards!',
       _BulkStage.wave => 'Flipping the common cards…',
-      _BulkStage.spotlight => 'Rare find!',
+      _BulkStage.spotlight => '',
     };
   }
 
@@ -406,11 +407,16 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
               Column(
                 children: [
                   if (widget.heading != null && !_summary)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        widget.heading!,
-                        style: theme.textTheme.headlineSmall,
+                    // Se oculta (sin mover nada) mientras el foco de luz
+                    // tiene su propio título.
+                    Opacity(
+                      opacity: inSpotlight ? 0 : 1,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          widget.heading!,
+                          style: theme.textTheme.headlineSmall,
+                        ),
                       ),
                     ),
                   SizedBox(
@@ -418,17 +424,18 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          _title(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: _summary
-                                ? AppColors.success
-                                : AppColors.lavender,
+                        if (_title().isNotEmpty)
+                          Text(
+                            _title(),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: _summary
+                                  ? AppColors.success
+                                  : AppColors.lavender,
+                            ),
                           ),
-                        ),
                         if (_torn && !_summary && !_bulk)
                           Text(
                             '${_current + 1}/$count',
@@ -841,7 +848,7 @@ class _PackStage extends StatelessWidget {
         final h = constraints.maxHeight;
         final cardHeight = max(
           120.0,
-          min((h - 64) * 0.94, (w * 0.8) / cardAspectRatio),
+          min((h - 112) * 0.94, (w * 0.8) / cardAspectRatio),
         );
         final cardWidth = cardHeight * cardAspectRatio;
         final packHeight = max(160.0, min(h * 0.68, (w * 0.8) / packAspect));
@@ -949,6 +956,19 @@ class _PackStage extends StatelessWidget {
                   cardHeight: cardHeight,
                   current: current,
                   onAdvance: onAdvance,
+                ),
+              ),
+            // Pista bajo el mazo, igual que en el foco de las raras.
+            if (torn && showStack)
+              Positioned(
+                bottom: 6,
+                child: AnimatedBuilder(
+                  animation: flight,
+                  builder: (context, child) => Opacity(
+                    opacity: ((flight.value - 0.85) / 0.15).clamp(0.0, 1.0),
+                    child: child,
+                  ),
+                  child: const _SwipeHint(),
                 ),
               ),
             // El sobre: se corta y, cuando las cartas ya salieron, cae.
@@ -1541,17 +1561,40 @@ class _BulkGrid extends StatelessWidget {
   }
 }
 
-/// Pista "Swipe or tap to continue": una píldora oscura con una flecha que
-/// se desliza de un lado a otro.
-class _SwipeHint extends StatelessWidget {
-  const _SwipeHint({required this.phase});
+/// Pista "Swipe or tap to continue": una píldora oscura con un ícono que se
+/// desliza de un lado a otro. La usan la tienda y el foco de las raras.
+class _SwipeHint extends StatefulWidget {
+  const _SwipeHint();
 
-  /// Avance de la animación, que mueve la flecha.
-  final double phase;
+  @override
+  State<_SwipeHint> createState() => _SwipeHintState();
+}
+
+class _SwipeHintState extends State<_SwipeHint>
+    with SingleTickerProviderStateMixin {
+  // Se mueve unas veces y se queda quieta, para no mantener la pantalla
+  // ocupada para siempre.
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!AppMotion.reduced(context) && !_controller.isAnimating) {
+      _controller.repeat(count: 20);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final nudge = sin(phase * pi * 10) * 7;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xCC140B2E),
@@ -1563,8 +1606,12 @@ class _SwipeHint extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Transform.translate(
-              offset: Offset(nudge, 0),
+            AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(sin(_controller.value * pi * 2) * 7, 0),
+                child: child,
+              ),
               child: const Icon(
                 Icons.swipe_rounded,
                 size: 22,
@@ -1752,7 +1799,7 @@ class _SpotlightState extends State<_Spotlight>
                         child: Center(
                           child: Opacity(
                             opacity: ((t - 0.6) / 0.2).clamp(0.0, 1.0),
-                            child: _SwipeHint(phase: t),
+                            child: const _SwipeHint(),
                           ),
                         ),
                       ),

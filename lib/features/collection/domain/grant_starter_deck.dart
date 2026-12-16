@@ -17,6 +17,29 @@ Future<SavedDeck?> grantStarterDeckOnce({
   final profile = await profiles.load();
   if (profile.starterDeckGranted) return null;
 
+  // Si ya hay una entrega en curso para este estudiante, se espera a que
+  // termine y no se entrega otra (evita cartas duplicadas).
+  final running = _inFlight[profile.username];
+  if (running != null) {
+    await running;
+    return null;
+  }
+  final grant = _grant(profiles, collection, decks);
+  _inFlight[profile.username] = grant;
+  try {
+    return await grant;
+  } finally {
+    _inFlight.remove(profile.username);
+  }
+}
+
+final _inFlight = <String, Future<SavedDeck?>>{};
+
+Future<SavedDeck?> _grant(
+  ProfileRepository profiles,
+  CollectionRepository collection,
+  DeckRepository decks,
+) async {
   final deck = await collection.grantStarterDeck();
   await decks.save(deck);
   await decks.saveActiveId(deck.id);

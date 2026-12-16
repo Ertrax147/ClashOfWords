@@ -39,6 +39,10 @@ final collectionProvider = FutureProvider.autoDispose<Collection>((ref) async {
 final starterDeckGrantProvider = FutureProvider.autoDispose<SavedDeck?>((
   ref,
 ) async {
+  // Sin un estudiante con sesión (por ejemplo, justo al cerrarla) no hay a
+  // quién entregarle el mazo: así no se crea un perfil "fantasma".
+  final user = ref.watch(sessionProvider).value;
+  if (user is! Student) return null;
   final collection = await ref.watch(collectionRepositoryProvider.future);
   final granted = await grantStarterDeckOnce(
     profiles: ref.watch(profileRepositoryProvider),

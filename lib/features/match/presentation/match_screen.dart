@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
 import '../../catalog/domain/card_catalog.dart';
 import 'ability_text.dart';
 import 'match_controller.dart';
@@ -15,6 +17,7 @@ import 'widgets/event_overlay.dart';
 import 'widgets/hand_fan.dart';
 import 'widgets/match_log_panel.dart';
 import 'widgets/move_layer.dart';
+import 'widgets/overlap_row.dart';
 import 'widgets/player_colors.dart';
 import 'widgets/wood_background.dart';
 import 'widgets/zone_keys.dart';
@@ -329,29 +332,11 @@ class _Board extends StatelessWidget {
                       color: _slotColor(player),
                     ),
                   )
-                : ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final effect in effects)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              CardView(
-                                card: effect.effect.card,
-                                catalog: view.catalog,
-                                height: cardHeight,
-                              ),
-                              Positioned(
-                                left: 4,
-                                bottom: 4,
-                                child: _Tag(_remainingText(effect.remaining)),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+                : _EffectsFan(
+                    effects: effects,
+                    catalog: view.catalog,
+                    cardHeight: cardHeight,
+                    width: _creatureSlotWidth,
                   ),
           ),
         ),
@@ -408,6 +393,49 @@ class _Board extends StatelessWidget {
         fontWeight: FontWeight.bold,
         shadows: _shadow,
       ),
+    );
+  }
+}
+
+/// Effects en juego de un jugador. Si no caben en una fila, se solapan un
+/// poco en vez de cortarse o necesitar scroll, así se ven todos.
+class _EffectsFan extends StatelessWidget {
+  const _EffectsFan({
+    required this.effects,
+    required this.catalog,
+    required this.cardHeight,
+    required this.width,
+  });
+
+  final List<EffectInPlay> effects;
+  final CardCatalog catalog;
+  final double cardHeight;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return OverlapRow(
+      width: width,
+      itemWidth: cardHeight * cardAspectRatio,
+      height: cardHeight,
+      children: [
+        for (final effect in effects)
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CardView(
+                card: effect.effect.card,
+                catalog: catalog,
+                height: cardHeight,
+              ),
+              Positioned(
+                left: 4,
+                bottom: 4,
+                child: _Tag(_remainingText(effect.remaining)),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -678,9 +706,16 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
       interactive: canPlay,
     );
 
+    // Mismo panel oscuro del menú, para que la partida tenga el estilo del
+    // resto de la app y el texto se lea sobre la madera.
     return Container(
-      color: Colors.black38,
+      margin: compact ? EdgeInsets.zero : const EdgeInsets.all(8),
       padding: EdgeInsets.all(compact ? 8 : 12),
+      decoration: BoxDecoration(
+        color: AppColors.panel.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.panelBorder, width: 1.5),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

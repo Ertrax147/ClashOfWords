@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_motion.dart';
+
 /// Transición simple entre pantallas: aparece con un fundido y un leve
 /// deslizamiento desde abajo. Dura 250 ms, para no cansar en una tablet.
 class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
@@ -14,7 +16,7 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+    final curved = CurvedAnimation(parent: animation, curve: AppMotion.enterCurve);
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(

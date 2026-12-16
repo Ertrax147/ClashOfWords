@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
 
 /// Panel oscuro con borde y esquinas de 16, base de tarjetas y ventanas.
 ///
@@ -31,7 +32,7 @@ class AppPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       side: BorderSide(color: borderColor, width: 1.5),
     );
     return Material(

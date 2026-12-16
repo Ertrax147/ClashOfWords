@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_dimens.dart';
 import 'app_transitions.dart';
 
 /// Alto mínimo de los controles táctiles, en dp (RNF-10).
@@ -86,7 +87,7 @@ ThemeData buildAppTheme() {
   );
 
   final bigButtonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(14),
+    borderRadius: BorderRadius.circular(AppRadius.control),
   );
   const bigButtonSize = Size(minTouchTarget, 56);
 
@@ -96,6 +97,9 @@ ThemeData buildAppTheme() {
     scaffoldBackgroundColor: AppColors.backgroundBottom,
     // Ondas simples en vez del destello InkSparkle, que usa un shader.
     splashFactory: InkRipple.splashFactory,
+    // Estados de mouse y teclado visibles sobre fondos oscuros.
+    hoverColor: AppColors.textPrimary.withValues(alpha: 0.08),
+    focusColor: AppColors.textPrimary.withValues(alpha: 0.16),
     canvasColor: AppColors.panel,
     textTheme: textTheme.apply(
       bodyColor: AppColors.textPrimary,
@@ -175,22 +179,25 @@ ThemeData buildAppTheme() {
       labelStyle: const TextStyle(fontSize: 16, color: AppColors.lavender),
       hintStyle: const TextStyle(fontSize: 16, color: AppColors.lavender),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         borderSide: const BorderSide(color: AppColors.panelBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         borderSide: const BorderSide(color: AppColors.panelBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         borderSide: const BorderSide(color: AppColors.primaryEnd, width: 2),
       ),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: AppColors.panel,
-      selectedColor: AppColors.panelBorder,
+      selectedColor: AppColors.accent,
       side: const BorderSide(color: AppColors.panelBorder),
+      shape: const StadiumBorder(),
+      showCheckmark: false,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       labelStyle: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
       secondaryLabelStyle: const TextStyle(
         fontSize: 16,
@@ -198,7 +205,13 @@ ThemeData buildAppTheme() {
       ),
       checkmarkColor: AppColors.textPrimary,
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: AppColors.panel),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.panelBorder, width: 1.5),
+      ),
+    ),
     dividerTheme: const DividerThemeData(color: AppColors.panelBorder),
   );
 }

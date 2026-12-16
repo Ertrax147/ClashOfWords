@@ -7,6 +7,7 @@ import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
+import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import '../domain/course.dart';
 import '../domain/roster_repository.dart';
@@ -76,18 +77,28 @@ class _StudentsCoursesScreenState extends ConsumerState<StudentsCoursesScreen> {
                   title: 'Courses',
                   subtitle: 'Pick one to manage its students',
                   actions: [
-                    PanelButton(
-                      onPressed: _createCourse,
-                      icon: Icons.add,
-                      label: 'New course',
-                    ),
+                    if (courses.isNotEmpty)
+                      PanelButton(
+                        onPressed: _createCourse,
+                        icon: Icons.add,
+                        label: 'New course',
+                      ),
                   ],
                 ),
               ),
             ),
             Expanded(
               child: courses.isEmpty
-                  ? const _Message('No courses yet. Create the first one.')
+                  ? EmptyIllustration(
+                      icon: Icons.groups,
+                      title: 'No courses yet. Create the first one.',
+                      hint: 'A course groups the students of a class.',
+                      action: PanelButton(
+                        onPressed: _createCourse,
+                        icon: Icons.add,
+                        label: 'New course',
+                      ),
+                    )
                   : Row(
                       children: [
                         Expanded(
@@ -219,11 +230,12 @@ class _StudentsPane extends ConsumerWidget {
             title: course.name,
             subtitle: 'Its students',
             actions: [
-              PanelButton(
-                onPressed: () => _addStudent(context, ref),
-                icon: Icons.person_add_alt_1_outlined,
-                label: 'Add student',
-              ),
+              if (!(students.value?.isEmpty ?? false))
+                PanelButton(
+                  onPressed: () => _addStudent(context, ref),
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: 'Add student',
+                ),
             ],
           ),
         ),
@@ -238,11 +250,26 @@ class _StudentsPane extends ConsumerWidget {
               onRetry: () => ref.invalidate(studentsProvider(course.id)),
             ),
             data: (students) => students.isEmpty
-                ? const _Message('No students yet.')
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                ? EmptyIllustration(
+                    icon: Icons.person_add_alt_1,
+                    title: 'No students yet.',
+                    hint: 'Add the first student of this course.',
+                    action: PanelButton(
+                      onPressed: () => _addStudent(context, ref),
+                      icon: Icons.person_add_alt_1_outlined,
+                      label: 'Add student',
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 330,
+                          mainAxisExtent: 148,
+                          crossAxisSpacing: AppSpacing.md,
+                          mainAxisSpacing: AppSpacing.md,
+                        ),
                     itemCount: students.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, index) => Entrance(
                       index: index,
                       child: _StudentTile(
@@ -313,80 +340,87 @@ class _StudentTile extends ConsumerWidget {
       loading: () => 'Loading…',
       error: (_, _) => 'Could not load this account.',
     );
-    return HoverCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+    Widget action(
+      String tooltip,
+      IconData icon,
+      VoidCallback onTap, {
+      Color? color,
+    }) => IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon),
+      color: color,
+      constraints: const BoxConstraints(
+        minWidth: minTouchTarget,
+        minHeight: minTouchTarget,
       ),
-      child: Row(
+    );
+    return HoverCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ExcludeSemantics(
-            child: Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.accent, AppColors.magenta],
-                ),
-              ),
-              child: Text(
-                student.username.isEmpty
+          Row(
+            children: [
+              Medallion(
+                size: 54,
+                letter: student.username.isEmpty
                     ? '?'
                     : student.username[0].toUpperCase(),
-                style: theme.textTheme.titleSmall,
               ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(student.username, style: theme.textTheme.titleSmall),
-                Text(
-                  summary,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.lavender,
-                  ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      student.username,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.lavender,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'View ${student.username}',
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  PopIn(child: _StudentDetailsDialog(student: student)),
-            ),
-            icon: const Icon(Icons.visibility_outlined),
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Move ${student.username} to another course',
-            onPressed: () => _move(context, ref),
-            icon: const Icon(Icons.drive_file_move_outlined),
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Delete ${student.username}',
-            onPressed: () => _delete(context, ref),
-            icon: const Icon(Icons.delete_outline),
-            color: AppColors.error,
-            constraints: const BoxConstraints(
-              minWidth: minTouchTarget,
-              minHeight: minTouchTarget,
-            ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              action(
+                'View ${student.username}',
+                Icons.visibility_outlined,
+                () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      PopIn(child: _StudentDetailsDialog(student: student)),
+                ),
+              ),
+              action(
+                'Move ${student.username} to another course',
+                Icons.drive_file_move_outlined,
+                () => _move(context, ref),
+              ),
+              action(
+                'Delete ${student.username}',
+                Icons.delete_outline,
+                () => _delete(context, ref),
+                color: AppColors.error,
+              ),
+            ],
           ),
         ],
       ),
@@ -948,36 +982,6 @@ class _Loading extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: CircularProgressIndicator(semanticsLabel: label));
-}
-
-/// Mensaje para las listas vacías.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.groups_outlined,
-            size: 56,
-            color: AppColors.lavender,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Mensaje de error de carga con la opción de reintentar.

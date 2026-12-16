@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/widgets/gradient_button.dart';
+import 'game_ui.dart';
 
 /// Piezas visuales compartidas por las secciones del panel del profesor:
 /// aparición escalonada, tarjetas con efecto al pasar el mouse, encabezados
@@ -121,12 +122,27 @@ class PopIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (AppMotion.reduced(context)) return child;
+    final theme = Theme.of(context);
+    final themed = Theme(
+      data: theme.copyWith(
+        dialogTheme: theme.dialogTheme.copyWith(
+          backgroundColor: const Color(0xFF1C1830),
+          shape: bevelShape(
+            cut: 16,
+            line: gold.withValues(alpha: 0.7),
+            width: 2,
+          ),
+          titleTextStyle: theme.textTheme.titleLarge,
+        ),
+      ),
+      child: child,
+    );
+    if (AppMotion.reduced(context)) return themed;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: AppMotion.enter,
       curve: Curves.easeOutBack,
-      child: child,
+      child: themed,
       builder: (context, value, child) => Opacity(
         opacity: value.clamp(0, 1),
         child: Transform.scale(
@@ -220,33 +236,33 @@ class _HoverCardState extends State<HoverCard> {
   Widget build(BuildContext context) {
     final lit = _hovered || _focused || widget.selected;
     final duration = AppMotion.of(context, AppMotion.quick);
-    final radius = BorderRadius.circular(widget.radius);
+    final shape = bevelShape(
+      cut: 10,
+      width: lit ? 2 : 1.5,
+      line: Color.lerp(
+        const Color(0xFF4B3C7A),
+        widget.selected ? gold : widget.accent,
+        lit ? 0.9 : 0,
+      ),
+    );
     final card = AnimatedContainer(
       duration: duration,
       curve: AppMotion.curve,
-      decoration: BoxDecoration(
-        borderRadius: radius,
+      decoration: ShapeDecoration(
+        shape: shape,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
             Color.lerp(
               const Color(0xFF26213D),
-              widget.accent.withValues(alpha: 1),
-              widget.selected ? 0.22 : (lit ? 0.1 : 0),
+              widget.accent,
+              widget.selected ? 0.3 : (lit ? 0.14 : 0),
             )!,
-            AppColors.panel,
+            const Color(0xFF1A1630),
           ],
         ),
-        border: Border.all(
-          color: Color.lerp(
-            AppColors.panelBorder,
-            widget.accent,
-            lit ? 0.85 : 0,
-          )!,
-          width: 1.5,
-        ),
-        boxShadow: [
+        shadows: [
           BoxShadow(
             color: widget.accent.withValues(alpha: lit ? 0.32 : 0),
             blurRadius: lit ? 20 : 0,
@@ -256,7 +272,7 @@ class _HoverCardState extends State<HoverCard> {
       ),
       child: Material(
         type: MaterialType.transparency,
-        borderRadius: radius,
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: widget.padding, child: widget.child),
       ),
@@ -311,72 +327,57 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _IconTile(icon: icon),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge,
-                ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.lavender,
+        Row(
+          children: [
+            Medallion(icon: icon, size: 54),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        shadows: [
+                          Shadow(
+                            color: AppColors.accent.withValues(alpha: 0.9),
+                            blurRadius: 18,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: gold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            for (final action in actions) ...[
+              const SizedBox(width: AppSpacing.md),
+              action,
             ],
-          ),
+          ],
         ),
-        for (final action in actions) ...[
-          const SizedBox(width: AppSpacing.md),
-          action,
-        ],
+        const SizedBox(height: AppSpacing.sm),
+        const GoldRule(),
       ],
     );
   }
-}
-
-class _IconTile extends StatelessWidget {
-  const _IconTile({required this.icon, this.size = 44});
-
-  final IconData icon;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.3),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.accent, AppColors.magenta],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.accent.withValues(alpha: 0.5),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Icon(icon, color: AppColors.textPrimary, size: size * 0.55),
-    ),
-  );
 }
 
 /// Botón principal del panel: el de degradado naranjo del menú del
@@ -533,7 +534,7 @@ class DialogTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      _IconTile(icon: icon, size: 38),
+      Medallion(icon: icon, size: 42),
       const SizedBox(width: AppSpacing.md),
       Expanded(child: Text(text)),
     ],

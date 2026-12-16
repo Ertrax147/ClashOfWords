@@ -4,11 +4,10 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
-import '../../../../core/theme/app_motion.dart';
-import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
+import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import 'card_editor_dialogs.dart';
 
@@ -212,24 +211,30 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
             ),
             Expanded(
               child: shown.isEmpty
-                  ? const EmptyState(
+                  ? const EmptyIllustration(
+                      icon: Icons.search_off,
                       title: 'No cards match',
                       hint: 'Try another name or filter.',
                     )
-                  : ListView.separated(
+                  : GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
-                        0,
+                        AppSpacing.sm,
                         AppSpacing.lg,
-                        AppSpacing.lg,
+                        AppSpacing.xl,
                       ),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 196,
+                            childAspectRatio: 0.56,
+                            crossAxisSpacing: AppSpacing.lg,
+                            mainAxisSpacing: AppSpacing.lg,
+                          ),
                       itemCount: shown.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.sm),
                       itemBuilder: (_, index) => Entrance(
                         index: index,
-                        offset: const Offset(0, 0.25),
-                        child: _CardRow(
+                        offset: const Offset(0, 0.2),
+                        child: _CardTile(
                           entry: shown[index],
                           onEdit: () async {
                             if (await showCardEditorDialog(
@@ -254,9 +259,11 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
   }
 }
 
-/// Una carta de la lista, con su estado y el interruptor para cambiarlo.
-class _CardRow extends StatelessWidget {
-  const _CardRow({
+/// Una carta del catálogo: el arte grande con un marco del color de su Rarity
+/// que brilla y se inclina al pasar el mouse, el nombre abajo y, sobre el
+/// arte, el interruptor de activa/desactivada y el botón de editar.
+class _CardTile extends StatelessWidget {
+  const _CardTile({
     required this.entry,
     required this.onChanged,
     required this.onEdit,
@@ -266,13 +273,6 @@ class _CardRow extends StatelessWidget {
   final VoidCallback onEdit;
   final ValueChanged<bool> onChanged;
 
-  static (String, Color) _typeOf(GameCard card) => switch (card) {
-    Creature() => ('Creature', AppColors.orange),
-    Item() => ('Item', const Color(0xFF38BDF8)),
-    Effect() => ('Effect', AppColors.magenta),
-    InitialEffect() => ('Initial Effect', Colors.amberAccent),
-  };
-
   static Rarity? _rarityOf(GameCard card) => switch (card) {
     Creature(:final rarity) => rarity,
     Item(:final rarity) => rarity,
@@ -280,119 +280,188 @@ class _CardRow extends StatelessWidget {
     InitialEffect() => null,
   };
 
-  static String? _classOf(GameCard card) => switch (card) {
-    Creature(:final cardClass) => cardClass.name,
-    Item(:final classes) =>
-      classes.isEmpty ? null : classes.map((c) => c.name).join(', '),
-    _ => null,
-  };
+  static const _grey = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 0.55, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final card = entry.card;
     final active = entry.active;
-    final (typeLabel, typeColor) = _typeOf(card);
     final rarity = _rarityOf(card);
     final accent = rarity == null ? Colors.amberAccent : rarityColor(rarity);
-    final className = _classOf(card);
-    return HoverCard(
-      accent: accent,
-      dimmed: !active,
-      padding: const EdgeInsets.only(right: AppSpacing.md),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            // Franja del color de la Rarity, como el borde de la carta.
-            Container(width: 5, color: accent),
-            const SizedBox(width: AppSpacing.md),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.35),
-                      blurRadius: 10,
+    final frameWidth = switch (rarity) {
+      Rarity.epic || Rarity.legendary => 3.5,
+      Rarity.rare => 3.0,
+      _ => 2.5,
+    };
+    final art = Image.asset(
+      entry.imageAsset,
+      fit: BoxFit.cover,
+      cacheWidth: 400,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => const ColoredBox(
+        color: AppColors.input,
+        child: Center(child: Icon(Icons.style_outlined, size: 48)),
+      ),
+    );
+    return TiltCard(
+      glow: active ? accent : AppColors.panelBorder,
+      enabled: active,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xFF16122A),
+          border: Border.all(
+            color: active ? accent : AppColors.panelBorder,
+            width: frameWidth,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                color: const Color(0xFF100C22),
+                child: Row(
+                  children: [
+                    _ArtButton(
+                      child: IconButton(
+                        tooltip: 'Edit ${card.name}',
+                        onPressed: onEdit,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 20,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: _ArtButton(
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      active ? 'Active' : 'Disabled',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: active
+                                                ? AppColors.success
+                                                : AppColors.lavender,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                Semantics(
+                                  label:
+                                      '${active ? 'Disable' : 'Enable'} ${card.name}',
+                                  child: SizedBox(
+                                    width: 46,
+                                    height: 32,
+                                    child: FittedBox(
+                                      child: Switch(
+                                        key: ValueKey('card-switch-${card.id}'),
+                                        value: active,
+                                        onChanged: onChanged,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image.asset(
-                    entry.imageAsset,
-                    width: 36,
-                    height: 50,
-                    fit: BoxFit.cover,
-                    cacheWidth: 72,
-                    excludeFromSemantics: true,
-                    errorBuilder: (_, _, _) => const SizedBox(
-                      width: 36,
-                      height: 50,
-                      child: Icon(Icons.style_outlined),
-                    ),
-                  ),
+              ),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    active
+                        ? art
+                        : ColorFiltered(colorFilter: _grey, child: art),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    card.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: 4,
-                    children: [
-                      TagChip(label: typeLabel, color: typeColor),
-                      if (rarity != null)
-                        TagChip(label: rarity.name, color: accent),
-                      if (className != null)
-                        TagChip(
-                          label: className,
-                          color: AppColors.lavender,
-                          icon: Icons.category_outlined,
-                        ),
+              // Placa con el nombre y los datos, bajo el arte.
+              Container(
+                height: 60,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      accent.withValues(alpha: active ? 0.32 : 0.08),
+                      const Color(0xFF16122A),
                     ],
                   ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'Edit ${card.name}',
-              onPressed: onEdit,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            AnimatedSwitcher(
-              duration: AppMotion.of(context, AppMotion.quick),
-              child: Text(
-                active ? 'Active' : 'Disabled',
-                key: ValueKey(active),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: active ? AppColors.success : AppColors.lavender,
+                  border: Border(
+                    top: BorderSide(color: accent.withValues(alpha: 0.6)),
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      card.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      rarity?.name ?? 'Initial Effect',
+                      maxLines: 1,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: accent,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Semantics(
-              label: '${active ? 'Disable' : 'Enable'} ${card.name}',
-              child: Switch(
-                key: ValueKey('card-switch-${card.id}'),
-                value: active,
-                onChanged: onChanged,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Cápsula oscura y translúcida para los controles sobre el arte.
+class _ArtButton extends StatelessWidget {
+  const _ArtButton({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFF0E0A1F).withValues(alpha: 0.78),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+    ),
+    child: child,
+  );
 }

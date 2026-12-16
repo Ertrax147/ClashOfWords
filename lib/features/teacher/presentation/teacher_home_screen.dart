@@ -6,13 +6,13 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/widgets/account_chip.dart';
 import '../../../core/widgets/app_background.dart';
-import '../../../core/widgets/app_panel.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../cards/presentation/cards_admin_screen.dart';
 import '../codes/presentation/reward_codes_screen.dart';
 import '../courses/presentation/students_courses_screen.dart';
 import '../stats/presentation/stats_screen.dart';
+import 'widgets/game_ui.dart';
 import 'widgets/teacher_widgets.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
@@ -46,136 +46,140 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AppBackground(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Una sola barra: la marca, el título y la cuenta, en vez de
-                // un encabezado de bienvenida aparte.
-                Entrance(
-                  offset: const Offset(0, -0.4),
-                  child: Row(
-                    children: [
-                      const _BrandMark(),
-                      const SizedBox(width: AppSpacing.md),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'Teacher panel',
-                              style: theme.textTheme.headlineSmall,
+        child: EmberField(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Una sola barra: la marca, el título y la cuenta, en vez de
+                  // un encabezado de bienvenida aparte.
+                  Entrance(
+                    offset: const Offset(0, -0.4),
+                    child: Row(
+                      children: [
+                        const _BrandMark(),
+                        const SizedBox(width: AppSpacing.md),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Teacher panel',
+                                style: theme.textTheme.headlineSmall,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Clash of Words',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.orange,
-                              fontWeight: FontWeight.w600,
+                            Text(
+                              'Clash of Words',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: AppColors.orange,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      AccountChip(
-                        username: displayName,
-                        onSignOut: () =>
-                            ref.read(sessionProvider.notifier).signOut(),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Entrance(
-                        offset: const Offset(-0.15, 0),
-                        child: _RailPanel(
-                          child: NavigationRail(
-                            backgroundColor: Colors.transparent,
-                            selectedIndex: _selected.index,
-                            onDestinationSelected: (index) => setState(
-                              () => _selected = _PanelSection.values[index],
-                            ),
-                            labelType: NavigationRailLabelType.all,
-                            useIndicator: false,
-                            selectedIconTheme: const IconThemeData(
-                              color: AppColors.textPrimary,
-                            ),
-                            unselectedIconTheme: const IconThemeData(
-                              color: AppColors.lavender,
-                            ),
-                            selectedLabelTextStyle: labelStyle?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                            unselectedLabelTextStyle: labelStyle?.copyWith(
-                              color: AppColors.lavender,
-                            ),
-                            destinations: [
-                              for (final section in _PanelSection.values)
-                                NavigationRailDestination(
-                                  icon: _RailIcon(icon: section.icon),
-                                  selectedIcon: _RailIcon(
-                                    icon: section.selectedIcon,
-                                    selected: true,
-                                  ),
-                                  label: Text(section.label),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppSpacing.xs,
-                                  ),
-                                ),
-                            ],
-                          ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: AppPanel(
-                          padding: EdgeInsets.zero,
-                          child: AnimatedSwitcher(
-                            duration: AppMotion.of(context, AppMotion.enter),
-                            switchInCurve: AppMotion.enterCurve,
-                            switchOutCurve: AppMotion.exitCurve,
-                            layoutBuilder: (current, previous) => Stack(
-                              fit: StackFit.expand,
-                              children: [...previous, ?current],
-                            ),
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                                  opacity: animation,
-                                  child: SlideTransition(
-                                    position: Tween<Offset>(
-                                      begin: const Offset(0.03, 0),
-                                      end: Offset.zero,
-                                    ).animate(animation),
-                                    child: child,
+                        const Spacer(),
+                        AccountChip(
+                          username: displayName,
+                          onSignOut: () =>
+                              ref.read(sessionProvider.notifier).signOut(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Entrance(
+                          offset: const Offset(-0.15, 0),
+                          child: _RailPanel(
+                            child: NavigationRail(
+                              backgroundColor: Colors.transparent,
+                              selectedIndex: _selected.index,
+                              onDestinationSelected: (index) => setState(
+                                () => _selected = _PanelSection.values[index],
+                              ),
+                              minWidth: 130,
+                              labelType: NavigationRailLabelType.all,
+                              leading: const _RailEmblem(),
+                              useIndicator: false,
+                              selectedIconTheme: const IconThemeData(
+                                color: AppColors.textPrimary,
+                              ),
+                              unselectedIconTheme: const IconThemeData(
+                                color: AppColors.lavender,
+                              ),
+                              selectedLabelTextStyle: labelStyle?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                              unselectedLabelTextStyle: labelStyle?.copyWith(
+                                color: AppColors.lavender,
+                              ),
+                              destinations: [
+                                for (final section in _PanelSection.values)
+                                  NavigationRailDestination(
+                                    icon: _RailIcon(icon: section.icon),
+                                    selectedIcon: _RailIcon(
+                                      icon: section.selectedIcon,
+                                      selected: true,
+                                    ),
+                                    label: Text(section.label),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: AppSpacing.xs,
+                                    ),
                                   ),
-                                ),
-                            child: KeyedSubtree(
-                              key: ValueKey(_selected),
-                              child: switch (_selected) {
-                                _PanelSection.cards => const CardsAdminScreen(),
-                                _PanelSection.rewardCodes =>
-                                  const RewardCodesScreen(),
-                                _PanelSection.stats => const StatsScreen(),
-                                _PanelSection.studentsAndCourses =>
-                                  const StudentsCoursesScreen(),
-                              },
+                              ],
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: FramedPanel(
+                            child: AnimatedSwitcher(
+                              duration: AppMotion.of(context, AppMotion.enter),
+                              switchInCurve: AppMotion.enterCurve,
+                              switchOutCurve: AppMotion.exitCurve,
+                              layoutBuilder: (current, previous) => Stack(
+                                fit: StackFit.expand,
+                                children: [...previous, ?current],
+                              ),
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0.03, 0),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey(_selected),
+                                child: switch (_selected) {
+                                  _PanelSection.cards =>
+                                    const CardsAdminScreen(),
+                                  _PanelSection.rewardCodes =>
+                                    const RewardCodesScreen(),
+                                  _PanelSection.stats => const StatsScreen(),
+                                  _PanelSection.studentsAndCourses =>
+                                    const StudentsCoursesScreen(),
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -213,36 +217,49 @@ class _BrandMark extends StatelessWidget {
   );
 }
 
-/// Panel oscuro de la barra lateral, con un degradado muy tenue hacia el
-/// acento para separarlo del contenido.
+/// Marco de la barra lateral.
 class _RailPanel extends StatelessWidget {
   const _RailPanel({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Color.lerp(AppColors.panel, AppColors.accent, 0.16)!,
-          AppColors.panel,
-        ],
-      ),
-      border: Border.all(color: AppColors.panelBorder, width: 1.5),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+  Widget build(BuildContext context) => SizedBox(
+    width: 150,
+    child: FramedPanel(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
       child: child,
     ),
   );
 }
 
-/// Ícono de una sección de la barra lateral. Elegida, va sobre una píldora
-/// con degradado que crece y brilla.
+/// Escudo con cartas arriba de la barra lateral.
+class _RailEmblem extends StatelessWidget {
+  const _RailEmblem();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+    child: Column(
+      children: [
+        const Medallion(icon: Icons.auto_awesome, size: 40),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'ADMIN',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: gold,
+            letterSpacing: 3,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 72, child: GoldRule()),
+      ],
+    ),
+  );
+}
+
+/// Ícono de una sección de la barra lateral. Elegida, va sobre una placa
+/// biselada con degradado, filete dorado y brillo.
 class _RailIcon extends StatelessWidget {
   const _RailIcon({required this.icon, this.selected = false});
 
@@ -251,31 +268,30 @@ class _RailIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: selected ? 0.85 : 1, end: 1),
+    tween: Tween(begin: selected ? 0.8 : 1, end: 1),
     duration: AppMotion.of(context, AppMotion.enter),
     curve: Curves.easeOutBack,
     builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
     child: Container(
-      width: 60,
-      height: 36,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        gradient: selected
-            ? const LinearGradient(
+      width: 76,
+      height: 38,
+      decoration: selected
+          ? ShapeDecoration(
+              shape: bevelShape(cut: 9, line: gold, width: 1.5),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
                 colors: [AppColors.accent, AppColors.magenta],
-              )
-            : null,
-        boxShadow: selected
-            ? [
+              ),
+              shadows: [
                 BoxShadow(
-                  color: AppColors.accent.withValues(alpha: 0.6),
-                  blurRadius: 16,
-                  offset: const Offset(0, 3),
+                  color: AppColors.accent.withValues(alpha: 0.7),
+                  blurRadius: 18,
                 ),
-              ]
-            : null,
-      ),
-      child: Icon(icon),
+              ],
+            )
+          : null,
+      child: Icon(icon, size: 26),
     ),
   );
 }

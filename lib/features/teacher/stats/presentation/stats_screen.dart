@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../history/domain/match_record.dart';
+import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/roster_providers.dart';
@@ -185,6 +186,22 @@ class _CourseStatsView extends StatelessWidget {
       );
     }
     final rate = stats.winRatePercent;
+    // Podio: los tres mejores win rate (con al menos una victoria).
+    final ranked =
+        [
+          for (final p in stats.students)
+            if ((p.winRatePercent ?? 0) > 0) p,
+        ]..sort((a, b) {
+          final byRate = (b.winRatePercent ?? 0).compareTo(
+            a.winRatePercent ?? 0,
+          );
+          return byRate != 0 ? byRate : b.wins.compareTo(a.wins);
+        });
+    const podium = [Color(0xFFFBBF24), Color(0xFFD1D5DB), Color(0xFFD08A4B)];
+    final medals = <String, Color>{
+      for (var i = 0; i < ranked.length && i < 3; i++)
+        ranked[i].username: podium[i],
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -226,11 +243,15 @@ class _CourseStatsView extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         Expanded(
           child: ListView.separated(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
             itemCount: stats.students.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
             itemBuilder: (_, index) => Entrance(
               index: index + 4,
-              child: _StudentRow(player: stats.students[index]),
+              child: _StudentRow(
+                player: stats.students[index],
+                medal: medals[stats.students[index].username],
+              ),
             ),
           ),
         ),
@@ -257,65 +278,107 @@ class _SummaryTile extends StatelessWidget {
   final int? number;
   final String suffix;
 
-  /// Relleno de la barra de abajo, entre 0 y 1; sin barra si es `null`.
+  /// Relleno del anillo, entre 0 y 1; sin anillo si es `null`.
   final double? meter;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.headlineSmall?.copyWith(
-      fontSize: 30,
-      color: AppColors.textPrimary,
+    final style = theme.textTheme.displaySmall?.copyWith(
+      color: Colors.white,
+      fontSize: 40,
+      height: 1.05,
+    );
+    final value = number == null
+        ? Text('–', style: style)
+        : CountUp(
+            value: number!,
+            style: style,
+            format: (value) => '$value$suffix',
+          );
+    final score = ShaderMask(
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0xFFFFF1B8),
+          AppColors.primaryStart,
+          AppColors.primaryEnd,
+        ],
+      ).createShader(rect),
+      blendMode: BlendMode.srcIn,
+      child: value,
     );
     return Expanded(
       child: Entrance(
         index: index,
-        child: HoverCard(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: bevelShape(cut: 14, line: gold.withValues(alpha: 0.55)),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF2C2450), Color(0xFF181430)],
+            ),
+          ),
+          child: Stack(
             children: [
-              ExcludeSemantics(
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
+              Positioned(
+                right: -8,
+                bottom: -10,
+                child: ExcludeSemantics(
+                  child: Icon(
+                    icon,
+                    size: 84,
+                    color: AppColors.accent.withValues(alpha: 0.16),
                   ),
-                  child: Icon(icon, color: AppColors.lavender),
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
                   children: [
-                    number == null
-                        ? Text('–', style: style)
-                        : CountUp(
-                            value: number!,
-                            style: style,
-                            format: (value) => '$value$suffix',
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label.toUpperCase(),
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: gold,
+                              letterSpacing: 1.6,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                    Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.lavender,
+                          const SizedBox(height: 2),
+                          if (meter == null) score,
+                        ],
                       ),
                     ),
-                    if (meter != null) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      MeterBar(
+                    if (meter != null)
+                      RingGauge(
                         fraction: meter!,
-                        colors: const [
-                          AppColors.primaryStart,
-                          AppColors.primaryEnd,
-                        ],
-                        height: 6,
+                        size: 78,
+                        child: ShaderMask(
+                          shaderCallback: (rect) => const LinearGradient(
+                            colors: [
+                              AppColors.primaryStart,
+                              AppColors.primaryEnd,
+                            ],
+                          ).createShader(rect),
+                          blendMode: BlendMode.srcIn,
+                          child: value is Text
+                              ? value
+                              : CountUp(
+                                  value: number!,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                  format: (v) => '$v$suffix',
+                                ),
+                        ),
                       ),
-                    ] else
-                      const SizedBox(height: 10),
                   ],
                 ),
               ),
@@ -361,9 +424,12 @@ class _HeaderRow extends StatelessWidget {
 }
 
 class _StudentRow extends StatelessWidget {
-  const _StudentRow({required this.player});
+  const _StudentRow({required this.player, this.medal});
 
   final PlayerStats player;
+
+  /// Color de la medalla del podio, o `null` si no está entre los tres mejores.
+  final Color? medal;
 
   @override
   Widget build(BuildContext context) {
@@ -400,19 +466,12 @@ class _StudentRow extends StatelessWidget {
                     flex: _nameFlex,
                     child: Row(
                       children: [
-                        ExcludeSemantics(
-                          child: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: AppColors.accent.withValues(
-                              alpha: 0.3,
-                            ),
-                            child: Text(
-                              player.username.isEmpty
-                                  ? '?'
-                                  : player.username[0].toUpperCase(),
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ),
+                        Medallion(
+                          size: 36,
+                          ring: medal ?? AppColors.panelBorder,
+                          letter: player.username.isEmpty
+                              ? '?'
+                              : player.username[0].toUpperCase(),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(

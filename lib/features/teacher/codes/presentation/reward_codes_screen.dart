@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
+import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import '../codes_providers.dart';
 import '../redemption_counts_provider.dart';
@@ -60,11 +61,12 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
               title: 'Reward codes',
               subtitle: 'Coins and packs for your students',
               actions: [
-                PanelButton(
-                  onPressed: _createCode,
-                  icon: Icons.add,
-                  label: 'New code',
-                ),
+                if (!(codes.value?.isEmpty ?? false))
+                  PanelButton(
+                    onPressed: _createCode,
+                    icon: Icons.add,
+                    label: 'New code',
+                  ),
               ],
             ),
           ),
@@ -77,7 +79,16 @@ class _RewardCodesScreenState extends ConsumerState<RewardCodesScreen> {
               onRetry: () => ref.invalidate(rewardCodesProvider),
             ),
             data: (codes) => codes.isEmpty
-                ? const _Message('No reward codes yet. Create the first one.')
+                ? EmptyIllustration(
+                    icon: Icons.card_giftcard,
+                    title: 'No reward codes yet. Create the first one.',
+                    hint: 'Codes give your students coins or card packs.',
+                    action: PanelButton(
+                      onPressed: _createCode,
+                      icon: Icons.add,
+                      label: 'New code',
+                    ),
+                  )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.xl,
@@ -130,51 +141,66 @@ class _RewardCodeTile extends StatelessWidget {
     final fraction = spec.maxRedemptions == 0
         ? 0.0
         : redeemed / spec.maxRedemptions;
-    return HoverCard(
+    final done = redeemed >= spec.maxRedemptions && spec.maxRedemptions > 0;
+    return TicketCard(
       accent: accent,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      child: Row(
+      stub: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          ExcludeSemantics(
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isCoins
-                      ? const [AppColors.primaryStart, AppColors.primaryEnd]
-                      : const [AppColors.accent, AppColors.magenta],
+          ShaderMask(
+            shaderCallback: (rect) => LinearGradient(
+              colors: isCoins
+                  ? const [AppColors.primaryStart, AppColors.primaryEnd]
+                  : const [Color(0xFFE9D5FF), AppColors.magenta],
+            ).createShader(rect),
+            blendMode: BlendMode.srcIn,
+            child: ExcludeSemantics(
+              child: Text(
+                '${spec.amount}',
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: Colors.white,
+                  height: 1,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.45),
-                    blurRadius: 14,
-                  ),
-                ],
-              ),
-              child: Icon(
-                isCoins
-                    ? Icons.monetization_on_outlined
-                    : Icons.inventory_2_outlined,
-                color: isCoins ? AppColors.onPrimary : AppColors.textPrimary,
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(height: 2),
+          ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCoins
+                      ? Icons.monetization_on_outlined
+                      : Icons.inventory_2_outlined,
+                  size: 16,
+                  color: gold,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  isCoins ? 'COINS' : (spec.amount == 1 ? 'PACK' : 'PACKS'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: gold,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
           Expanded(
             child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   code.code,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    letterSpacing: 1.6,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    letterSpacing: 2.4,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -191,12 +217,15 @@ class _RewardCodeTile extends StatelessWidget {
           SizedBox(
             width: 190,
             child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   'Redeemed $redeemed of ${spec.maxRedemptions}',
                   textAlign: TextAlign.end,
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: done ? AppColors.success : AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 MeterBar(
@@ -417,32 +446,6 @@ class _Loading extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: CircularProgressIndicator(semanticsLabel: label));
-}
-
-/// Mensaje para la lista vacía.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.card_giftcard, size: 56, color: AppColors.lavender),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Mensaje de error de carga con la opción de reintentar.

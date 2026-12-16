@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
+import '../codes/presentation/reward_codes_screen.dart';
 import '../courses/presentation/students_courses_screen.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
 /// (RF-01).
 ///
-/// "Students & courses" ya está implementada (CU-14); las demás secciones
-/// muestran "Coming soon" hasta que existan.
+/// "Students & courses" (CU-14) y "Reward codes" (CU-15) ya están
+/// implementadas; las demás secciones muestran "Coming soon" hasta que
+/// existan.
 class TeacherHomeScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const TeacherHomeScreen({super.key});
@@ -83,6 +85,7 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                   ),
                   Expanded(
                     child: switch (_selected) {
+                      _PanelSection.rewardCodes => const RewardCodesScreen(),
                       _PanelSection.studentsAndCourses =>
                         const StudentsCoursesScreen(),
                       _ => _ComingSoonNotice(section: _selected),
@@ -110,7 +113,6 @@ enum _PanelSection {
     label: 'Reward codes',
     icon: Icons.card_giftcard_outlined,
     selectedIcon: Icons.card_giftcard,
-    description: 'Reward codes are not available yet.',
   ),
   stats(
     label: 'Stats',

@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_dimens.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_panel.dart';
+import '../../../../core/widgets/filter_dropdown.dart';
 import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';
@@ -134,13 +139,16 @@ class _CourseTile extends StatelessWidget {
       onTap: onTap,
       selected: selected,
       leading: const Icon(Icons.school_outlined),
-      title: Text(
-        course.name,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      selectedTileColor: AppColors.accent.withValues(alpha: 0.18),
+      selectedColor: AppColors.textPrimary,
+      iconColor: AppColors.lavender,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
+      title: Text(course.name, style: Theme.of(context).textTheme.titleSmall),
       subtitle: Text(
         'Year ${course.year}',
-        style: const TextStyle(fontSize: 14),
+        style: Theme.of(context).textTheme.bodyMedium,
       ),
     ),
   );
@@ -204,7 +212,7 @@ class _StudentsPane extends ConsumerWidget {
                     itemCount: students.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, index) =>
-                        _StudentTile(student: students[index]),
+                        _StudentTile(student: students[index], course: course),
                   ),
           ),
         ),
@@ -213,26 +221,400 @@ class _StudentsPane extends ConsumerWidget {
   }
 }
 
-/// Un estudiante del curso.
+/// Un estudiante del curso, con su saldo, sus cartas y las acciones del
+/// profesor: ver el detalle, mover de curso y borrar (CU-14).
 ///
-/// No muestra los coins a propósito (CR-02): el roster local guarda los 100
-/// coins de alta de API-25, no el saldo real de `profile_<username>` que la
-/// tienda ajusta. Enseñar ese valor congelado sería un dato viejo.
-class _StudentTile extends StatelessWidget {
-  const _StudentTile({required this.student});
+/// El saldo y las cartas se leen de los datos reales de la cuenta, no del
+/// roster, que guarda solo el saldo de alta (CR-02).
+class _StudentTile extends ConsumerWidget {
+  const _StudentTile({required this.student, required this.course});
+
+  final StudentAccount student;
+  final Course course;
+
+  void _refresh(WidgetRef ref) {
+    ref.invalidate(studentsProvider(course.id));
+    ref.invalidate(studentOverviewProvider(student.username));
+  }
+
+  Future<void> _move(BuildContext context, WidgetRef ref) async {
+    final moved = await showDialog<Course>(
+      context: context,
+      builder: (_) => _MoveStudentDialog(student: student, from: course),
+    );
+    if (moved == null || !context.mounted) return;
+    ref.invalidate(studentsProvider(moved.id));
+    _refresh(ref);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${student.username} moved to ${moved.name}.')),
+    );
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteStudentDialog(student: student),
+    );
+    if (deleted != true || !context.mounted) return;
+    _refresh(ref);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('${student.username} deleted.')));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final overview = ref.watch(studentOverviewProvider(student.username));
+    final summary = overview.when(
+      data: (o) =>
+          '${o.coins} coins · ${o.totalCards} '
+          '${o.totalCards == 1 ? 'card' : 'cards'} '
+          '(${o.distinctCards} different)',
+      loading: () => 'Loading…',
+      error: (_, _) => 'Could not load this account.',
+    );
+    return AppPanel(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            backgroundColor: AppColors.input,
+            foregroundColor: AppColors.lavender,
+            child: Icon(Icons.person_outline),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(student.username, style: theme.textTheme.titleSmall),
+                Text(
+                  summary,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'View ${student.username}',
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => _StudentDetailsDialog(student: student),
+            ),
+            icon: const Icon(Icons.visibility_outlined),
+            constraints: const BoxConstraints(
+              minWidth: minTouchTarget,
+              minHeight: minTouchTarget,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Move ${student.username} to another course',
+            onPressed: () => _move(context, ref),
+            icon: const Icon(Icons.drive_file_move_outlined),
+            constraints: const BoxConstraints(
+              minWidth: minTouchTarget,
+              minHeight: minTouchTarget,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Delete ${student.username}',
+            onPressed: () => _delete(context, ref),
+            icon: const Icon(Icons.delete_outline),
+            color: AppColors.error,
+            constraints: const BoxConstraints(
+              minWidth: minTouchTarget,
+              minHeight: minTouchTarget,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Coins y cartas de un estudiante (CU-14).
+class _StudentDetailsDialog extends ConsumerWidget {
+  const _StudentDetailsDialog({required this.student});
 
   final StudentAccount student;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-      title: Text(
-        student.username,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final overview = ref.watch(studentOverviewProvider(student.username));
+    return AlertDialog(
+      title: Text(student.username),
+      content: SizedBox(
+        width: 320,
+        child: overview.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => const Text('Could not load this account.'),
+          data: (o) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _DetailRow(Icons.monetization_on_outlined, 'Coins', '${o.coins}'),
+              const SizedBox(height: AppSpacing.sm),
+              _DetailRow(Icons.style_outlined, 'Cards', '${o.totalCards}'),
+              const SizedBox(height: AppSpacing.sm),
+              _DetailRow(
+                Icons.collections_bookmark_outlined,
+                'Different cards',
+                '${o.distinctCards}',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Read from this tablet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppColors.lavender,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow(this.icon, this.label, this.value);
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, color: AppColors.lavender, size: 20),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+        Text(value, style: theme.textTheme.titleSmall),
+      ],
+    );
+  }
+}
+
+/// Elige otro curso para el estudiante (CU-14).
+class _MoveStudentDialog extends ConsumerStatefulWidget {
+  const _MoveStudentDialog({required this.student, required this.from});
+
+  final StudentAccount student;
+  final Course from;
+
+  @override
+  ConsumerState<_MoveStudentDialog> createState() => _MoveStudentDialogState();
+}
+
+class _MoveStudentDialogState extends ConsumerState<_MoveStudentDialog> {
+  String? _targetId;
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _submit(List<Course> others) async {
+    final target = others.firstWhere(
+      (course) => course.id == _targetId,
+      orElse: () => others.first,
+    );
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(rosterRepositoryProvider)
+          .moveStudent(widget.student.username, target.id);
+      if (!mounted) return;
+      Navigator.of(context).pop(target);
+    } on RosterException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = explainRosterError(error.code);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = rosterUnexpectedError;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final courses = ref.watch(coursesProvider).value ?? const <Course>[];
+    final others = [
+      for (final course in courses)
+        if (course.id != widget.from.id) course,
+    ];
+    final selected = _targetId ?? (others.isEmpty ? null : others.first.id);
+    return AlertDialog(
+      title: Text('Move ${widget.student.username}'),
+      content: SizedBox(
+        width: 360,
+        child: others.isEmpty
+            ? Text(
+                'There is no other course yet. Create one first.',
+                style: theme.textTheme.bodyLarge,
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Move from ${widget.from.name} to:',
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  FilterDropdown<String>(
+                    value: selected!,
+                    hint: 'Course',
+                    items: [
+                      for (final course in others)
+                        DropdownMenuItem(
+                          value: course.id,
+                          child: Text('${course.name} (${course.year})'),
+                        ),
+                    ],
+                    onChanged: _submitting
+                        ? (_) {}
+                        : (value) => setState(() => _targetId = value),
+                  ),
+                  if (_error case final error?) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        if (others.isNotEmpty)
+          FilledButton(
+            onPressed: _submitting ? null : () => _submit(others),
+            child: const Text('Move student'),
+          ),
+      ],
+    );
+  }
+}
+
+/// Confirma el borrado de un estudiante (CU-14).
+class _DeleteStudentDialog extends ConsumerStatefulWidget {
+  const _DeleteStudentDialog({required this.student});
+
+  final StudentAccount student;
+
+  @override
+  ConsumerState<_DeleteStudentDialog> createState() =>
+      _DeleteStudentDialogState();
+}
+
+class _DeleteStudentDialogState extends ConsumerState<_DeleteStudentDialog> {
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(rosterRepositoryProvider)
+          .deleteStudent(widget.student.username);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on RosterException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = explainRosterError(error.code);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = rosterUnexpectedError;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text('Delete ${widget.student.username}?'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Their account, coins, cards and match history on this tablet '
+              'will be removed. This cannot be undone.',
+              style: theme.textTheme.bodyLarge,
+            ),
+            if (_error case final error?) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.error,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submitting ? null : _submit,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.error,
+            foregroundColor: AppColors.textPrimary,
+          ),
+          child: const Text('Delete student'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Decoración de los campos del panel.
@@ -254,7 +636,6 @@ InputDecoration _fieldDecoration(
   floatingLabelStyle: theme.textTheme.bodyMedium?.copyWith(
     color: theme.colorScheme.primary,
   ),
-  border: const OutlineInputBorder(),
 );
 
 /// Formulario de curso nuevo: nombre y año (API-23).
@@ -516,7 +897,7 @@ class _Message extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18),
+        style: Theme.of(context).textTheme.bodyLarge,
       ),
     ),
   );
@@ -539,7 +920,7 @@ class _ErrorState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18),
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
           const SizedBox(height: 12),
           TextButton(

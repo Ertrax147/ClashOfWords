@@ -121,8 +121,16 @@ class SavedDeck {
   }
 
   /// Reglas de RF-03 que el mazo no cumple según el [catalog].
+  ///
+  /// Un mazo con una carta desactivada por el profesor no es válido
+  /// ([InactiveCard], `CARD_INACTIVE`).
   List<DeckIssue> issuesIn(CardCatalog catalog) => validateDeck(
     cards: cardsIn(catalog),
     initialEffect: initialEffectIn(catalog),
+    inactiveCardIds: catalog.inactiveIds,
   );
+
+  /// Si el mazo tiene alguna carta que el profesor desactivó.
+  bool hasInactiveCards(CardCatalog catalog) =>
+      issuesIn(catalog).any((issue) => issue is InactiveCard);
 }

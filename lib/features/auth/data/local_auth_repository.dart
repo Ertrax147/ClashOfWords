@@ -115,6 +115,27 @@ class LocalAuthRepository implements AuthRepository {
     await _saveStudents(prefs, students);
   }
 
+  /// Cambia el curso guardado en el perfil de [username], para que la sesión
+  /// del estudiante conozca su curso nuevo (CU-14). Con Supabase será una
+  /// operación del backend. Devuelve `false` si no hay perfil con ese nombre.
+  Future<bool> moveStudentProfile(
+    String username, {
+    required String courseId,
+  }) async {
+    final normalized = username.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    final students = _loadStudents(prefs);
+    final current = students[normalized];
+    if (current == null) return false;
+    students[normalized] = Student(
+      id: current.id,
+      username: current.username,
+      courseId: courseId,
+    );
+    await _saveStudents(prefs, students);
+    return true;
+  }
+
   @override
   Future<TeacherChallenge> signInTeacher(String email, String password) async {
     final normalized = email.trim().toLowerCase();

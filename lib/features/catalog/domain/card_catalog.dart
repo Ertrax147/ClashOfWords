@@ -16,9 +16,16 @@ class CatalogEntry {
   /// Ruta de la imagen de la carta dentro de los assets de la app.
   final String imageAsset;
 
-  /// Si la carta está activa: solo las activas salen en los sobres (RF-12).
-  /// El profesor puede desactivar una carta desde el panel.
+  /// Si la carta está activa: solo las activas salen en los sobres (RF-12) y
+  /// entran en un mazo. El profesor puede desactivarla desde el panel (CU-02).
   final bool active;
+
+  /// Copia de la entrada con [active] cambiado.
+  CatalogEntry copyWith({bool? active}) => CatalogEntry(
+    card: card,
+    imageAsset: imageAsset,
+    active: active ?? this.active,
+  );
 }
 
 /// Catálogo de cartas disponible en la app (RF-02).
@@ -50,6 +57,12 @@ class CardCatalog {
     for (final entry in entries)
       if (entry.active) entry.card,
   ];
+
+  /// Los ids de las cartas desactivadas por el profesor.
+  Set<String> get inactiveIds => {
+    for (final entry in entries)
+      if (!entry.active) entry.card.id,
+  };
 
   /// Las cartas de tipo [T], por ejemplo `cardsOf<Creature>()`.
   List<T> cardsOf<T extends GameCard>() => cards.whereType<T>().toList();

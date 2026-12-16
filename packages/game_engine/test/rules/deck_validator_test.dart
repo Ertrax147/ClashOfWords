@@ -21,6 +21,44 @@ void main() {
       }
     });
 
+    test('a card disabled by the teacher makes the deck invalid '
+        '(CARD_INACTIVE)', () {
+      final cards = distinct(20);
+      final issues = validateDeck(
+        cards: cards,
+        initialEffect: loyalty,
+        inactiveCardIds: {cards[3].id},
+      );
+
+      expect(issues.single, isA<InactiveCard>());
+      expect((issues.single as InactiveCard).card, cards[3]);
+      expect(InactiveCard.code, 'CARD_INACTIVE');
+    });
+
+    test('a disabled Initial Effect also makes the deck invalid', () {
+      final issues = validateDeck(
+        cards: distinct(20),
+        initialEffect: loyalty,
+        inactiveCardIds: {loyalty.id},
+      );
+
+      expect((issues.single as InactiveCard).card, loyalty);
+    });
+
+    test('a disabled card is reported once, however many copies', () {
+      final cards = [
+        for (var i = 0; i < 3; i++) meditatingBrush,
+        ...distinct(18),
+      ];
+      final issues = validateDeck(
+        cards: cards,
+        initialEffect: loyalty,
+        inactiveCardIds: {meditatingBrush.id},
+      );
+
+      expect(issues.whereType<InactiveCard>(), hasLength(1));
+    });
+
     test('reports too few cards and how many are missing', () {
       final issues = validateDeck(cards: distinct(17), initialEffect: loyalty);
 

@@ -302,8 +302,10 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     bool compact,
   ) {
     final deck = ref.watch(deckBuilderProvider);
+    // Las cartas que el profesor desactivó no se pueden agregar al mazo.
+    final inactive = catalog.inactiveIds;
     final owned = catalog.cards.where(
-      (card) => collection.copiesOf(card.id) > 0,
+      (card) => collection.copiesOf(card.id) > 0 && !inactive.contains(card.id),
     );
     final classes = {
       for (final card in owned)

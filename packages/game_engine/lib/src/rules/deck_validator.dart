@@ -48,15 +48,31 @@ final class MissingInitialEffect extends DeckIssue {
   const MissingInitialEffect();
 }
 
+/// El mazo tiene una carta que el profesor desactivó (`CARD_INACTIVE`).
+final class InactiveCard extends DeckIssue {
+  /// Crea el problema con la [card] desactivada.
+  const InactiveCard(this.card);
+
+  /// Código estable del problema, el mismo que usará el servidor.
+  static const code = 'CARD_INACTIVE';
+
+  /// Carta desactivada que está en el mazo.
+  final GameCard card;
+}
+
 /// Revisa un mazo contra las reglas de RF-03 y devuelve las que no cumple, en
 /// el orden en que se explican al estudiante. Una lista vacía significa que el
 /// mazo es válido.
 ///
 /// [cards] son las cartas del Deck, sin el [initialEffect], que va aparte y es
 /// único. Las copias se cuentan por id de carta.
+///
+/// [inactiveCardIds] son los ids de las cartas que el profesor desactivó: un
+/// mazo que tenga alguna (también como Initial Effect) no es válido.
 List<DeckIssue> validateDeck({
   required List<GameCard> cards,
   required InitialEffect? initialEffect,
+  Set<String> inactiveCardIds = const {},
 }) {
   final copies = <String, int>{};
   final byId = <String, GameCard>{};
@@ -72,5 +88,9 @@ List<DeckIssue> validateDeck({
       if (entry.value > DeckRules.maxCopies)
         TooManyCopies(byId[entry.key]!, entry.value),
     if (initialEffect == null) const MissingInitialEffect(),
+    for (final card in byId.values)
+      if (inactiveCardIds.contains(card.id)) InactiveCard(card),
+    if (initialEffect != null && inactiveCardIds.contains(initialEffect.id))
+      InactiveCard(initialEffect),
   ];
 }

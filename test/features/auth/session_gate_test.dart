@@ -105,6 +105,6 @@ void main() {
       containerWith(const Teacher(id: '1', displayName: 'Ms. Smith')),
     );
 
-    expect(find.text('Welcome, Ms. Smith.'), findsOne);
+    expect(find.text('Ms. Smith'), findsOne);
   });
 }

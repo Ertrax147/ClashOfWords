@@ -42,12 +42,18 @@ void main() {
 
   /// Un contenedor con el catálogo, los mazos y el perfil ya resueltos, para
   /// que la pantalla no dependa de los assets ni de SharedPreferences.
-  ProviderContainer containerWith({int seed = 7, int coins = 100}) {
+  ProviderContainer containerWith({
+    int seed = 7,
+    int coins = 100,
+    List<SavedDeck> decks = const [],
+    String? activeId,
+    CardCatalog? catalogOverride,
+  }) {
     final container = ProviderContainer(
       overrides: [
-        catalogProvider.overrideWith((ref) => catalog),
-        savedDecksProvider.overrideWith((ref) => const <SavedDeck>[]),
-        activeDeckIdProvider.overrideWith((ref) => null),
+        catalogProvider.overrideWith((ref) => catalogOverride ?? catalog),
+        savedDecksProvider.overrideWith((ref) => decks),
+        activeDeckIdProvider.overrideWith((ref) => activeId),
         matchRandomProvider.overrideWithValue(Random(seed)),
         sessionProvider.overrideWith(
           () => _FixedSession(
@@ -77,8 +83,11 @@ void main() {
     }
   }
 
-  Future<ProviderContainer> pumpMenu(WidgetTester tester) async {
-    final container = containerWith(coins: 250);
+  Future<ProviderContainer> pumpMenu(
+    WidgetTester tester, {
+    ProviderContainer? with_,
+  }) async {
+    final container = with_ ?? containerWith(coins: 250);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -88,6 +97,44 @@ void main() {
     await pumpUntil(tester, find.text('Play a Clash'));
     return container;
   }
+
+  testWidgets('warns when a card of the active deck was disabled', (
+    tester,
+  ) async {
+    final creatures = catalog.cardsOf<Creature>().take(20).toList();
+    final deck = SavedDeck(
+      id: 'd1',
+      name: 'Mine',
+      copies: {for (final c in creatures) c.id: 1},
+      initialEffectId: catalog.cardsOf<InitialEffect>().first.id,
+    );
+    final disabled = CardCatalog([
+      for (final entry in catalog.entries)
+        entry.card.id == creatures.first.id
+            ? entry.copyWith(active: false)
+            : entry,
+    ]);
+
+    // Con todas sus cartas activas no hay aviso.
+    await pumpMenu(
+      tester,
+      with_: containerWith(decks: [deck], activeId: deck.id),
+    );
+    expect(find.text('A card in your deck was disabled'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpMenu(
+      tester,
+      with_: containerWith(
+        decks: [deck],
+        activeId: deck.id,
+        catalogOverride: disabled,
+      ),
+    );
+    await pumpUntil(tester, find.text('A card in your deck was disabled'));
+
+    expect(find.text('A card in your deck was disabled'), findsOneWidget);
+  });
 
   testWidgets('shows the nickname and the coins in the top bar', (
     tester,

@@ -7,14 +7,17 @@ import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_logo.dart';
+import '../../../core/widgets/account_chip.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/coins_chip.dart';
 import '../../../core/widgets/hover_lift.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
+import '../../catalog/catalog_providers.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../../collection/collection_providers.dart';
+import '../../deck_builder/deck_providers.dart';
 import '../../deck_builder/domain/saved_deck.dart';
 import '../../collection/presentation/collection_screen.dart';
 import '../../deck_builder/presentation/deck_builder_screen.dart';
@@ -121,7 +124,11 @@ class StudentHomeScreen extends ConsumerWidget {
           style: const TextStyle(color: AppColors.error),
         ),
       ),
-      data: (_) => menu,
+      data: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [const _DisabledCardNotice(), menu],
+      ),
     );
 
     return Scaffold(
@@ -137,7 +144,7 @@ class StudentHomeScreen extends ConsumerWidget {
                 onRedeem: () => showRedeemDialog(context),
                 onRules: () => showGameRulesDialog(context),
               );
-              final account = _AccountChip(
+              final account = AccountChip(
                 username: username,
                 onSignOut: () => ref.read(sessionProvider.notifier).signOut(),
               );
@@ -275,50 +282,57 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// Chip pequeño con el nombre del estudiante y "Sign out".
-class _AccountChip extends StatelessWidget {
-  const _AccountChip({required this.username, required this.onSignOut});
-
-  final String username;
-  final VoidCallback onSignOut;
+/// Aviso cuando una carta del mazo activo fue desactivada por el profesor:
+/// con ella el mazo no es válido (`CARD_INACTIVE`) y no se usa para jugar.
+class _DisabledCardNotice extends ConsumerWidget {
+  const _DisabledCardNotice();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: minTouchTarget),
-      padding: const EdgeInsets.only(left: 14, right: 4),
-      decoration: BoxDecoration(
-        color: AppColors.panel,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: AppColors.panelBorder, width: 1.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.account_circle_outlined,
-            color: AppColors.lavender,
-            size: 20,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(catalogProvider).value;
+    final decks = ref.watch(savedDecksProvider).value;
+    final activeId = ref.watch(activeDeckIdProvider).value;
+    if (catalog == null || decks == null || activeId == null) {
+      return const SizedBox.shrink();
+    }
+    final active = decks.where((deck) => deck.id == activeId).firstOrNull;
+    if (active == null || !active.hasInactiveCards(catalog)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Semantics(
+        liveRegion: true,
+        child: AppPanel(
+          borderColor: AppColors.orange,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
           ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: Text(
-              username,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: AppColors.orange),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'A card in your deck was disabled',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(
+                      'Open the Deck Builder to replace it.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.lavender,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          TextButton(
-            onPressed: onSignOut,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.lavender,
-              shape: const StadiumBorder(),
-            ),
-            child: const Text('Sign out'),
-          ),
-        ],
+        ),
       ),
     );
   }

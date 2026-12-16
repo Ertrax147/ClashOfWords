@@ -13,6 +13,9 @@ const courseNotFoundCode = 'COURSE_NOT_FOUND';
 /// (API-25).
 const usernameTakenCode = 'USERNAME_TAKEN';
 
+/// Código de [RosterException] cuando el estudiante pedido no existe.
+const studentNotFoundCode = 'STUDENT_NOT_FOUND';
+
 /// Código local de [RosterException] cuando la tablet no pudo guardar los
 /// cursos o los estudiantes. No forma parte del contrato HTTP: existe para no
 /// silenciar un fallo de `SharedPreferences` (CR-03).
@@ -54,4 +57,41 @@ abstract interface class RosterRepository {
   /// [validationErrorCode] si el nombre está vacío y [courseNotFoundCode] si
   /// el curso no existe.
   Future<StudentAccount> createStudent(String username, String courseId);
+
+  /// Mueve a [username] a [courseId]. Lanza [RosterException] con
+  /// [studentNotFoundCode] si no existe y con [courseNotFoundCode] si el curso
+  /// no existe.
+  Future<StudentAccount> moveStudent(String username, String courseId);
+
+  /// Borra a [username] del curso y su cuenta en esta tablet: su perfil, su
+  /// colección y su historial. Lanza [RosterException] con
+  /// [studentNotFoundCode] si no existe.
+  Future<void> deleteStudent(String username);
+}
+
+/// Lo que el profesor ve de un estudiante: su saldo y sus cartas (CU-14).
+class StudentOverview {
+  /// Crea el resumen.
+  const StudentOverview({
+    required this.coins,
+    required this.totalCards,
+    required this.distinctCards,
+  });
+
+  /// Coins que tiene hoy.
+  final int coins;
+
+  /// Cartas que tiene, contando las copias.
+  final int totalCards;
+
+  /// Cartas distintas que tiene.
+  final int distinctCards;
+}
+
+/// Saldo y colección de un estudiante, para el panel del profesor (CU-14).
+///
+/// Hoy se lee de los datos de la tablet; con Supabase vendrá del servidor.
+abstract interface class StudentProgressRepository {
+  /// El resumen de [username].
+  Future<StudentOverview> overview(String username);
 }

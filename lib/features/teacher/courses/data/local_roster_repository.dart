@@ -108,6 +108,58 @@ class LocalRosterRepository implements RosterRepository {
     return student;
   }
 
+  @override
+  Future<StudentAccount> moveStudent(String username, String courseId) async {
+    final normalized = username.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    if (!_loadCourses(prefs).any((course) => course.id == courseId)) {
+      throw const RosterException(courseNotFoundCode);
+    }
+    final students = _loadStudents(prefs);
+    final index = students.indexWhere((s) => s.username == normalized);
+    if (index < 0) throw const RosterException(studentNotFoundCode);
+    final moved = StudentAccount(
+      id: students[index].id,
+      username: normalized,
+      courseId: courseId,
+      coins: students[index].coins,
+    );
+    students[index] = moved;
+    if (!await _saveStudents(students)) {
+      throw const RosterException(storageErrorCode);
+    }
+    await authRepository.moveStudentProfile(normalized, courseId: courseId);
+    return moved;
+  }
+
+  @override
+  Future<void> deleteStudent(String username) async {
+    final normalized = username.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    final students = _loadStudents(prefs);
+    if (!students.any((student) => student.username == normalized)) {
+      throw const RosterException(studentNotFoundCode);
+    }
+    final remaining = [
+      for (final student in students)
+        if (student.username != normalized) student,
+    ];
+    if (!await _saveStudents(remaining)) {
+      throw const RosterException(storageErrorCode);
+    }
+    await authRepository.removeStudentProfile(normalized);
+    // Datos de la cuenta que guarda la tablet, por nombre de usuario.
+    for (final key in [
+      'profile_$normalized',
+      'collection_$normalized',
+      'match_history_$normalized',
+      'shop_purchases_$normalized',
+      'shop_redeemed_$normalized',
+    ]) {
+      await prefs.remove(key);
+    }
+  }
+
   List<Course> _loadCourses(SharedPreferences prefs) {
     final raw = prefs.getString(_coursesKey);
     if (raw == null) return [];

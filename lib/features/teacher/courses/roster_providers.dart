@@ -2,7 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/auth_providers.dart';
 import '../../auth/data/local_auth_repository.dart';
+import '../../catalog/catalog_providers.dart';
+import '../../collection/data/local_collection_repository.dart';
+import '../../profile/data/shared_prefs_profile_repository.dart';
 import 'data/local_roster_repository.dart';
+import 'data/local_student_progress_repository.dart';
 import 'domain/course.dart';
 import 'domain/roster_repository.dart';
 import 'domain/student_account.dart';
@@ -23,6 +27,28 @@ final rosterRepositoryProvider = Provider<RosterRepository>((ref) {
   return LocalRosterRepository(authRepository: auth);
 });
 
+/// Saldo y colección reales de los estudiantes (CU-14). Los tests pueden
+/// reemplazarlo; con Supabase vendrá del servidor.
+final studentProgressRepositoryProvider =
+    FutureProvider<StudentProgressRepository>((ref) async {
+      final catalog = await ref.watch(catalogProvider.future);
+      return LocalStudentProgressRepository(
+        profileFor: (username) =>
+            SharedPrefsProfileRepository(username: username),
+        collectionFor: (username) =>
+            LocalCollectionRepository(username: username, catalog: catalog),
+      );
+    });
+
+/// Saldo y cartas de un estudiante, por nombre de usuario.
+final studentOverviewProvider = FutureProvider.autoDispose
+    .family<StudentOverview, String>((ref, username) async {
+      final repository = await ref.watch(
+        studentProgressRepositoryProvider.future,
+      );
+      return repository.overview(username);
+    });
+
 /// Cursos del profesor, en el orden en que se crearon (API-22).
 final coursesProvider = FutureProvider.autoDispose<List<Course>>(
   (ref) => ref.watch(rosterRepositoryProvider).courses(),
@@ -41,6 +67,7 @@ const rosterUnexpectedError = 'Something went wrong. Please try again.';
 String explainRosterError(String code) => switch (code) {
   usernameTakenCode => 'Username already taken (USERNAME_TAKEN)',
   courseNotFoundCode => 'That course no longer exists.',
+  studentNotFoundCode => 'That student no longer exists.',
   validationErrorCode => 'Check the data and try again.',
   storageErrorCode => 'Could not save the changes. Please try again.',
   _ => rosterUnexpectedError,

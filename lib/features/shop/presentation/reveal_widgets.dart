@@ -104,7 +104,10 @@ class FlipRevealCard extends StatelessWidget {
             final burst = value <= 0.5 ? 0.0 : sin(pi * (value - 0.5) / 0.5);
             // Brillo que se queda en las cartas que lo merecen.
             final settled = value >= 1 ? strength : 0.0;
-            final intensity = max(burst * (0.4 + 0.6 * strength), settled * 0.7);
+            final intensity = max(
+              burst * (0.4 + 0.6 * strength),
+              settled * 0.7,
+            );
             final shadows = <BoxShadow>[
               if (glow != null && intensity > 0)
                 BoxShadow(
@@ -132,7 +135,32 @@ class FlipRevealCard extends StatelessWidget {
                 child: SizedBox(
                   width: width,
                   height: height,
-                  child: showFront ? front : back,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Onda de luz que se abre detrás de las cartas que
+                      // valen la pena (Rare o más).
+                      if (glow != null && strength >= 0.65 && burst > 0)
+                        Positioned.fill(
+                          child: OverflowBox(
+                            maxWidth: double.infinity,
+                            maxHeight: double.infinity,
+                            child: Container(
+                              width: width * (0.8 + 2.2 * (1 - burst)),
+                              height: width * (0.8 + 2.2 * (1 - burst)),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: glow.withValues(alpha: 0.8 * burst),
+                                  width: 3 + 4 * strength,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Positioned.fill(child: showFront ? front : back),
+                    ],
+                  ),
                 ),
               ),
             );

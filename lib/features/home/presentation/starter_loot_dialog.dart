@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
@@ -12,7 +14,7 @@ import '../../shop/presentation/shop_dialog_frame.dart';
 
 /// Abre "Starter Loot" con las cartas del [deck] recién entregado (RF-11).
 Future<void> showStarterLootDialog(BuildContext context, SavedDeck deck) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => StarterLootDialog(deck: deck),
@@ -41,24 +43,35 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
 
   @override
   Widget build(BuildContext context) {
-    if (_opened) {
-      return ShopDialogFrame(
-        icon: Icons.card_giftcard,
-        iconColor: AppColors.gift,
-        title: 'Starter Loot',
-        maxWidth: 720,
-        child: _cards(context),
-      );
-    }
-    // Primer paso: una tarjeta angosta con el cofre.
+    // Al abrir el cofre, la tarjeta angosta se funde en la ventana ancha.
+    return AnimatedSwitcher(
+      duration: AppMotion.of(context, AppMotion.standard),
+      switchInCurve: AppMotion.enterCurve,
+      switchOutCurve: AppMotion.exitCurve,
+      child: _opened
+          ? ShopDialogFrame(
+              key: const ValueKey('loot-cards'),
+              icon: Icons.card_giftcard,
+              iconColor: AppColors.gift,
+              title: 'Starter Loot',
+              maxWidth: 720,
+              child: _cards(context),
+            )
+          : _chest(context),
+    );
+  }
+
+  /// Primer paso: una tarjeta angosta con el cofre.
+  Widget _chest(BuildContext context) {
     final theme = Theme.of(context);
     return Dialog(
+      key: const ValueKey('loot-chest'),
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(16),
+      insetPadding: const EdgeInsets.all(AppSpacing.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: AppPanel(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -79,13 +92,13 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 Text(
                   'Starter Loot',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Open the chest to get your first cards.',
                   textAlign: TextAlign.center,
@@ -93,9 +106,9 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
                     color: AppColors.lavender,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.xl),
                 _LootPack(count: _cardCount),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 GradientButton(
                   onPressed: () => setState(() => _opened = true),
                   child: const Text('Open Chest'),
@@ -136,16 +149,13 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
             context,
           ).textTheme.titleMedium?.copyWith(color: AppColors.success),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.5,
           ),
           child: SingleChildScrollView(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+            child: _CardReveal(
               children: [
                 for (final card in cards)
                   CardView(card: card, catalog: catalog, height: height),
@@ -153,7 +163,7 @@ class _StarterLootDialogState extends ConsumerState<StarterLootDialog> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.lg),
         GradientButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Understood'),
@@ -175,7 +185,7 @@ class _LootPack extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.input,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(color: AppColors.panelBorder),
       ),
       child: Row(
@@ -219,6 +229,88 @@ class _LootPack extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Muestra las cartas una tras otra: cada una se funde y crece un poco
+/// (300 ms), con 25 ms de diferencia entre una y la siguiente. Es un solo
+/// momento de entrada, pensado para no hacer esperar: se puede tocar
+/// "Understood" en cualquier momento.
+class _CardReveal extends StatefulWidget {
+  const _CardReveal({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_CardReveal> createState() => _CardRevealState();
+}
+
+class _CardRevealState extends State<_CardReveal>
+    with SingleTickerProviderStateMixin {
+  static const _stepMs = 25;
+  static const _eachMs = 300;
+
+  late final AnimationController _controller;
+  late final List<CurvedAnimation> _curves;
+
+  @override
+  void initState() {
+    super.initState();
+    final count = widget.children.length;
+    final total = _stepMs * count + _eachMs;
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: total),
+    );
+    _curves = [
+      for (var i = 0; i < count; i++)
+        CurvedAnimation(
+          parent: _controller,
+          curve: Interval(
+            i * _stepMs / total,
+            (i * _stepMs + _eachMs) / total,
+            curve: AppMotion.enterCurve,
+          ),
+        ),
+    ];
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final curve in _curves) {
+      curve.dispose();
+    }
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          FadeTransition(
+            opacity: _curves[i],
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.9, end: 1).animate(_curves[i]),
+              child: widget.children[i],
+            ),
+          ),
+      ],
     );
   }
 }

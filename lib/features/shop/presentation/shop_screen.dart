@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
 import '../../profile/profile_providers.dart';
@@ -49,9 +50,10 @@ void refreshAfterShop(WidgetRef ref) {
 
 /// Abre la tienda como ventana modal (CU-11).
 Future<void> showShopDialog(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const ShopScreen());
+    showAppDialog<void>(context: context, builder: (_) => const ShopScreen());
 
-/// Fila "Your Balance:" con el saldo en amarillo.
+/// Fila "Your Balance:" con el saldo en naranjo, sobre un fondo propio para
+/// que se lea como el dato principal de la ventana.
 class BalanceRow extends ConsumerWidget {
   /// Crea la fila.
   const BalanceRow({super.key});
@@ -59,23 +61,32 @@ class BalanceRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final coins = ref.watch(profileProvider).value?.coins;
-    return Row(
-      children: [
-        const Expanded(
-          child: Text('Your Balance:', style: TextStyle(fontSize: 16)),
-        ),
-        const Icon(Icons.monetization_on, color: AppColors.orange),
-        const SizedBox(width: 4),
-        Text(
-          '${coins ?? '…'} Coins',
-          style: const TextStyle(
-            fontFamily: 'Fredoka',
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.orange,
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.input,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.panelBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Your Balance:', style: theme.textTheme.bodyMedium),
           ),
-        ),
-      ],
+          const Icon(Icons.monetization_on, color: AppColors.orange),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            '${coins ?? '…'} Coins',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: AppColors.orange,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -133,6 +144,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final price =
         ref.watch(shopRepositoryProvider).value?.packPrice ?? defaultPackPrice;
     final opening = _opening;
+    final theme = Theme.of(context);
 
     return ShopDialogFrame(
       icon: Icons.shopping_bag,
@@ -143,33 +155,40 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const BalanceRow(),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.xl),
           if (opening == null) ...[
             const _PackImage(),
-            const SizedBox(height: 12),
-            const Text(
+            const SizedBox(height: AppSpacing.lg),
+            Text(
               'Vocabulary Booster Pack',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: AppSpacing.xs),
+            Text(
               'Expands your collection with 3 randomly selected words from '
               'the active catalog',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.lavender),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppColors.lavender,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.xl),
             GradientButton(
               onPressed: _busy ? null : _buy,
               child: Text('Buy Pack for $price Coins'),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.error, fontSize: 16),
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.error,
+                  ),
+                ),
               ),
             ],
             if (showConnectivitySwitch)
@@ -208,7 +227,7 @@ class _PackImage extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [AppColors.accent, AppColors.magenta],
           ),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(color: AppColors.lavender, width: 2),
           boxShadow: [
             BoxShadow(
@@ -218,13 +237,11 @@ class _PackImage extends StatelessWidget {
           ],
         ),
         alignment: Alignment.center,
-        child: const Text(
+        child: Text(
           'CLASH\nOF\nWORDS',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
             height: 1.1,
           ),
         ),

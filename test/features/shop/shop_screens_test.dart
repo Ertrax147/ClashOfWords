@@ -252,10 +252,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'ONCE');
       await tester.tap(find.text('Claim Reward'));
       await pumpUntil(tester, find.textContaining('Reward claimed'));
+      // La ventana anima su alto al aparecer el aviso; el botón se puede
+      // tocar cuando termina.
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.enterText(find.byType(TextField), 'ONCE');
       await tester.tap(find.text('Claim Reward'));
       await pumpUntil(tester, find.text('You already redeemed this code.'));
       expect(find.text('You already redeemed this code.'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
 
       connectivity.online = false;
       await tester.enterText(find.byType(TextField), 'COINS50');

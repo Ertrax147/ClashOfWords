@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
 import '../../shop/presentation/shop_dialog_frame.dart';
 
 /// Abre la ventana "Game Rules".
 Future<void> showGameRulesDialog(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const GameRulesDialog());
+    showAppDialog<void>(context: context, builder: (_) => const GameRulesDialog());
 
 /// Las cuatro reglas del juego, en tarjetas numeradas.
 ///
@@ -15,6 +16,8 @@ Future<void> showGameRulesDialog(BuildContext context) =>
 class GameRulesDialog extends StatelessWidget {
   /// Crea la ventana.
   const GameRulesDialog({super.key});
+
+  static const _minCardWidth = 240.0;
 
   static const _rules = <(String, String)>[
     (
@@ -47,13 +50,42 @@ class GameRulesDialog extends StatelessWidget {
       iconColor: AppColors.lavender,
       title: 'Game Rules',
       maxWidth: 640,
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (var i = 0; i < _rules.length; i++)
-            _RuleCard(number: i + 1, title: _rules[i].$1, text: _rules[i].$2),
-        ],
+      // Dos columnas parejas cuando caben; si no, una sola.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = AppSpacing.md;
+          final columns = constraints.maxWidth >= 2 * _minCardWidth + gap
+              ? 2
+              : 1;
+          final cards = [
+            for (var i = 0; i < _rules.length; i++)
+              _RuleCard(number: i + 1, title: _rules[i].$1, text: _rules[i].$2),
+          ];
+          // Cada fila mide lo de su tarjeta más alta, para que queden parejas.
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < cards.length; i += columns) ...[
+                if (i > 0) const SizedBox(height: gap),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var c = i; c < i + columns; c++) ...[
+                        if (c > i) const SizedBox(width: gap),
+                        Expanded(
+                          child: c < cards.length
+                              ? cards[c]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -74,11 +106,10 @@ class _RuleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      width: 280,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: AppColors.input,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(color: AppColors.panelBorder),
       ),
       child: Row(
@@ -101,13 +132,13 @@ class _RuleCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   text,
                   style: theme.textTheme.bodyMedium?.copyWith(

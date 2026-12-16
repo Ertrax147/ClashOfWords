@@ -24,6 +24,7 @@ import '../domain/collection_limit.dart';
 import '../domain/saved_deck.dart';
 import 'deck_builder_controller.dart';
 import 'deck_panel_widgets.dart';
+import 'deck_strip.dart';
 import 'flying_card.dart';
 import 'saved_decks_dialog.dart';
 
@@ -351,19 +352,20 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      FilterDropdown<Rarity?>(
-        value: _rarity,
-        hint: 'Rarity',
-        items: [
-          const DropdownMenuItem(child: Text('Any Rarity')),
-          for (final rarity in Rarity.values)
-            DropdownMenuItem(
-              value: rarity,
-              child: Text(_capitalized(rarity.name)),
-            ),
-        ],
-        onChanged: (value) => setState(() => _rarity = value),
+      RarityChip(
+        label: 'All rarities',
+        color: AppColors.lavender,
+        selected: _rarity == null,
+        onTap: () => setState(() => _rarity = null),
       ),
+      for (final rarity in Rarity.values)
+        RarityChip(
+          label: _capitalized(rarity.name),
+          color: rarityAccent(rarity),
+          selected: _rarity == rarity,
+          onTap: () =>
+              setState(() => _rarity = _rarity == rarity ? null : rarity),
+        ),
       Text(
         '${cards.length} cards',
         style: Theme.of(
@@ -440,9 +442,27 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
                   },
                 ),
         ),
+        // La tira del mazo, como la mano de un juego (pantallas altas).
+        if (MediaQuery.sizeOf(context).height >= 640)
+          DeckStrip(
+            entries: _deckEntries(catalog, deck),
+            catalog: catalog,
+            onRemove: ref.read(deckBuilderProvider.notifier).remove,
+          ),
       ],
     );
   }
+
+  /// Cartas del mazo con sus copias, agrupadas por tipo y por nombre.
+  List<DeckStripEntry> _deckEntries(CardCatalog catalog, SavedDeck deck) =>
+      [
+        for (final entry in deck.copies.entries)
+          if (entry.value > 0 && catalog.byId(entry.key) != null)
+            (card: catalog.byId(entry.key)!.card, copies: entry.value),
+      ]..sort((a, b) {
+        final byType = _typeIndex(a.card).compareTo(_typeIndex(b.card));
+        return byType != 0 ? byType : a.card.name.compareTo(b.card.name);
+      });
 
   Widget _buildDeckPanel(
     CardCatalog catalog,
@@ -548,6 +568,30 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
               effects: copiesOf(_CardType.effect),
             ),
             DeckHints(hints: [for (final issue in issues) deckHint(issue)]),
+            if (MediaQuery.sizeOf(context).height >= 780) ...[
+              const SizedBox(height: AppSpacing.md),
+              DeckCurve(
+                powers:
+                    {
+                      for (final e in entries)
+                        if (e.card is Creature) (e.card as Creature).power: 0,
+                    }..updateAll(
+                      (power, _) => entries
+                          .where(
+                            (e) =>
+                                e.card is Creature &&
+                                (e.card as Creature).power == power,
+                          )
+                          .fold(0, (sum, e) => sum + e.copies),
+                    ),
+                rarities: {
+                  for (final rarity in Rarity.values)
+                    rarity: entries
+                        .where((e) => _rarityOf(e.card) == rarity)
+                        .fold(0, (sum, e) => sum + e.copies),
+                },
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             Row(
               children: [

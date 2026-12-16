@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/rarity_colors.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
 
@@ -57,7 +60,8 @@ class DeckProgress extends StatelessWidget {
                         AnimatedContainer(
                           duration: duration,
                           curve: AppMotion.curve,
-                          width: width * (count / DeckRules.maxCards).clamp(0, 1),
+                          width:
+                              width * (count / DeckRules.maxCards).clamp(0, 1),
                           decoration: BoxDecoration(
                             color: tint,
                             borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -331,7 +335,8 @@ class _DashedGlowBorder extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(1.5);
-    final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
     final color = Color.lerp(AppColors.lavender, AppColors.gift, progress)!;
 
     // Resplandor suave debajo de los trazos.
@@ -471,6 +476,124 @@ class DeckRow extends StatelessWidget {
           tooltip: 'Add one ${card.name}',
           icon: const Icon(Icons.add_circle_outline),
           onPressed: onAdd,
+        ),
+      ],
+    );
+  }
+}
+
+/// Forma del mazo: la curva de Power de sus Creatures (cuántas hay de cada
+/// Power) y cómo se reparten sus cartas por Rarity. Las barras crecen con una
+/// animación corta al cambiar el mazo.
+class DeckCurve extends StatelessWidget {
+  /// Crea la curva con las copias por Power de las Creatures y las copias por
+  /// Rarity de todo el mazo.
+  const DeckCurve({super.key, required this.powers, required this.rarities});
+
+  /// Copias de Creatures por cada valor de Power.
+  final Map<int, int> powers;
+
+  /// Copias del mazo por Rarity.
+  final Map<Rarity, int> rarities;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final keys = powers.keys.toList()..sort();
+    final top = powers.values.fold(1, max);
+    final total = rarities.values.fold(0, (a, b) => a + b);
+    final duration = AppMotion.of(context, AppMotion.standard);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Power curve',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: AppColors.lavender,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SizedBox(
+          height: 58,
+          child: keys.isEmpty
+              ? Center(
+                  child: Text(
+                    'Add Creatures to see it',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.lavender,
+                    ),
+                  ),
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final power in keys)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${powers[power]}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.orange,
+                                ),
+                              ),
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: AppMotion.curve,
+                                height: 6 + 24 * (powers[power]! / top),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(3),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      AppColors.primaryStart,
+                                      AppColors.primaryEnd,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '$power',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.lavender,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Rarity mix',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: AppColors.lavender,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: SizedBox(
+            height: 8,
+            child: total == 0
+                ? const ColoredBox(color: AppColors.input)
+                : Row(
+                    children: [
+                      for (final rarity in Rarity.values)
+                        if ((rarities[rarity] ?? 0) > 0)
+                          Expanded(
+                            flex: rarities[rarity]!,
+                            child: ColoredBox(color: rarityAccent(rarity)),
+                          ),
+                    ],
+                  ),
+          ),
         ),
       ],
     );

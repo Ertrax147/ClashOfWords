@@ -9,6 +9,7 @@ import 'package:clash_of_words/features/teacher/cards/presentation/cards_admin_s
 import 'package:clash_of_words/features/teacher/codes/presentation/reward_codes_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/presentation/teacher_home_screen.dart';
+import 'package:clash_of_words/features/teacher/stats/presentation/stats_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,18 +97,14 @@ void main() {
     expect(find.text('Coming soon'), findsNothing);
   });
 
-  testWidgets('every section shows Coming soon until it is implemented '
-      '(AC-T008-1)', (tester) async {
+  testWidgets('Stats opens the stats screen (CU-14)', (tester) async {
     await pumpGate(tester, teacher);
 
-    const expected = {'Stats': 'Statistics are not available yet.'};
+    await tester.tap(railItem('Stats'));
+    await tester.pumpAndSettle();
 
-    for (final entry in expected.entries) {
-      await tester.tap(railItem(entry.key));
-      await tester.pump();
-      expect(find.text('Coming soon'), findsOneWidget);
-      expect(find.text(entry.value), findsOneWidget);
-    }
+    expect(find.byType(StatsScreen), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
   });
 
   testWidgets('Reward codes opens the reward codes screen (AC-T010-1)', (

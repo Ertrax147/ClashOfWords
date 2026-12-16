@@ -11,13 +11,13 @@ import '../../auth/domain/app_user.dart';
 import '../cards/presentation/cards_admin_screen.dart';
 import '../codes/presentation/reward_codes_screen.dart';
 import '../courses/presentation/students_courses_screen.dart';
+import '../stats/presentation/stats_screen.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
 /// (RF-01), con el mismo estilo que el menú del estudiante.
 ///
-/// "Cards" (CU-02), "Students & courses" (CU-14) y "Reward codes" (CU-15) ya
-/// están implementadas; las demás secciones muestran "Coming soon" hasta que
-/// existan.
+/// Todas las secciones están implementadas: "Cards" (CU-02), "Reward codes"
+/// (CU-15), "Stats" y "Students & courses" (CU-14).
 class TeacherHomeScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const TeacherHomeScreen({super.key});
@@ -119,9 +119,9 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                             _PanelSection.cards => const CardsAdminScreen(),
                             _PanelSection.rewardCodes =>
                               const RewardCodesScreen(),
+                            _PanelSection.stats => const StatsScreen(),
                             _PanelSection.studentsAndCourses =>
                               const StudentsCoursesScreen(),
-                            _ => _ComingSoonNotice(section: _selected),
                           },
                         ),
                       ),
@@ -149,7 +149,6 @@ enum _PanelSection {
     label: 'Stats',
     icon: Icons.insights_outlined,
     selectedIcon: Icons.insights,
-    description: 'Statistics are not available yet.',
   ),
   studentsAndCourses(
     label: 'Students & courses',
@@ -161,7 +160,6 @@ enum _PanelSection {
     required this.label,
     required this.icon,
     required this.selectedIcon,
-    this.description = '',
   });
 
   /// Nombre visible de la sección.
@@ -172,49 +170,4 @@ enum _PanelSection {
 
   /// Icono de la sección seleccionada.
   final IconData selectedIcon;
-
-  /// Texto que explica qué falta para que la sección exista; vacío cuando la
-  /// sección ya está implementada.
-  final String description;
-}
-
-/// Contenido provisorio de una sección todavía no implementada.
-class _ComingSoonNotice extends StatelessWidget {
-  const _ComingSoonNotice({required this.section});
-
-  final _PanelSection section;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(section.icon, size: 56, color: AppColors.lavender),
-            const SizedBox(height: 12),
-            Text(
-              section.label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Coming soon',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              section.description,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

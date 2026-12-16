@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -81,14 +82,29 @@ const _perspective = 0.0017;
 
 const _packAsset = 'assets/packs/pack.png';
 const _packTopAsset = 'assets/packs/pack-top.png';
-const _packBodyAsset = 'assets/packs/pack-body.png';
+const _packBaseAsset = 'assets/packs/pack-base.png';
+const _packLogoAsset = 'assets/packs/pack-logo.png';
+const _packSparklesAsset = 'assets/packs/pack-sparkles.png';
+
+/// Shader del reflejo holográfico del papel metálico. Se carga una sola vez;
+/// si falla (por ejemplo en un entorno sin soporte), queda en null y el sobre
+/// usa un degradado de reemplazo.
+Future<ui.FragmentProgram?>? _foilProgram;
+
+Future<ui.FragmentProgram?> _loadFoil() => _foilProgram ??= () async {
+  try {
+    return await ui.FragmentProgram.fromAsset('shaders/foil.frag');
+  } on Object {
+    return null;
+  }
+}();
 
 /// El sobre en 3D, hecho con la imagen real: se inclina según [tilt] con
 /// perspectiva, un reflejo brillante lo barre según el ángulo y, a medida
 /// que [tear] sube de 0 a 1, la tira sellada de arriba se arranca, sale
 /// girando y el sobre se abre dejando salir luz. Debajo lleva una sombra en
 /// el piso que se mueve con la inclinación.
-class PackView3D extends StatelessWidget {
+class PackView3D extends StatefulWidget {
   /// Crea el sobre con el [height] dado; el ancho sale de la proporción de la
   /// imagen.
   const PackView3D({
@@ -111,7 +127,58 @@ class PackView3D extends StatelessWidget {
   /// Color de la luz que sale por la abertura: el de la mejor carta.
   final Color glow;
 
-  double get width => height * packAspect;
+  @override
+  State<PackView3D> createState() => _PackView3DState();
+}
+
+class _PackView3DState extends State<PackView3D> {
+  ui.FragmentProgram? _program;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFoil().then((program) {
+      if (mounted && program != null) setState(() => _program = program);
+    });
+  }
+
+  double get width => widget.height * packAspect;
+
+  /// Foil holográfico sobre el papel: un reflejo que sigue al puntero. Con
+  /// el shader cargado usa `foil.frag`; si no, un degradado que barre.
+  Widget _foil(String asset, double boxHeight, Offset tilt) => ShaderMask(
+    blendMode: BlendMode.srcATop,
+    shaderCallback: (rect) {
+      final program = _program;
+      if (program != null) {
+        return (program.fragmentShader()
+              ..setFloat(0, rect.width)
+              ..setFloat(1, rect.height)
+              ..setFloat(2, (0.5 + tilt.dx * 0.5).clamp(0.0, 1.0))
+              ..setFloat(3, (0.5 + tilt.dy * 0.5).clamp(0.0, 1.0)))
+            as ui.Shader;
+      }
+      final shift = (0.5 + tilt.dx * 0.45 - tilt.dy * 0.15).clamp(0.0, 1.0);
+      return LinearGradient(
+        begin: Alignment(-2.4 + shift * 4.8, -1),
+        end: Alignment(-1.0 + shift * 4.8, 1),
+        colors: [
+          Colors.white.withValues(alpha: 0),
+          const Color(0xFFBFF4FF).withValues(alpha: 0.18),
+          Colors.white.withValues(alpha: 0.55),
+          const Color(0xFFFFE9B8).withValues(alpha: 0.18),
+          Colors.white.withValues(alpha: 0),
+        ],
+        stops: const [0, 0.35, 0.5, 0.65, 1],
+      ).createShader(rect);
+    },
+    child: Image.asset(
+      asset,
+      width: width,
+      height: boxHeight,
+      fit: BoxFit.fill,
+    ),
+  );
 
   /// Imagen con un reflejo brillante que la barre, solo sobre sus partes
   /// opacas.
@@ -139,6 +206,10 @@ class PackView3D extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final height = widget.height;
+    final tear = widget.tear;
+    final tilt = widget.tilt;
+    final glow = widget.glow;
     final stripHeight = height * _stripFraction;
     final bodyHeight = height - stripHeight;
     // El reflejo depende del ángulo: se corre al inclinar el sobre.
@@ -168,7 +239,42 @@ class PackView3D extends StatelessWidget {
 
     final body = Transform.translate(
       offset: Offset(0, stripHeight * 0.12 * tear),
-      child: _shiny(_packBodyAsset, bodyHeight, band),
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          // Capas con paralaje: el fondo casi no se mueve, el logo se
+          // desplaza más y se agranda un poco, y los destellos aún más.
+          Transform.translate(
+            offset: Offset(-tilt.dx * width * 0.012, -tilt.dy * 5),
+            child: _foil(_packBaseAsset, bodyHeight, tilt),
+          ),
+          Transform.translate(
+            offset: Offset(tilt.dx * width * 0.045, tilt.dy * 12),
+            child: Transform.scale(
+              scale: 1.0 + 0.05 * tilt.distance.clamp(0.0, 1.0),
+              child: Image.asset(
+                _packLogoAsset,
+                width: width,
+                height: bodyHeight,
+                fit: BoxFit.fill,
+              ),
+            ),
+          ),
+          Transform.translate(
+            offset: Offset(tilt.dx * width * 0.085, tilt.dy * 22),
+            child: Opacity(
+              opacity: (0.55 + 0.45 * tilt.distance.clamp(0.0, 1.0)),
+              child: Image.asset(
+                _packSparklesAsset,
+                width: width,
+                height: bodyHeight,
+                fit: BoxFit.fill,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
     final strip = Transform(
       alignment: Alignment.bottomLeft,
@@ -222,8 +328,8 @@ class PackView3D extends StatelessWidget {
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
-                ..rotateX(-tilt.dy * 0.45 - tear * 0.25)
-                ..rotateY(tilt.dx * 0.7 + tear * 0.35),
+                ..rotateX(-tilt.dy * 0.75 - tear * 0.25)
+                ..rotateY(tilt.dx * 1.05 + tear * 0.35),
               child: SizedBox(
                 width: width,
                 height: height,

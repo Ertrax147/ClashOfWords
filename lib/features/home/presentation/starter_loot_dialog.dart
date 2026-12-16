@@ -227,7 +227,7 @@ class _ChestHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 190,
+      height: 250,
       child: AnimatedBuilder(
         animation: Listenable.merge([idle, open]),
         builder: (context, _) {
@@ -242,8 +242,8 @@ class _ChestHero extends StatelessWidget {
             children: [
               // Halo dorado detrás del sobre.
               Container(
-                width: 190,
-                height: 190,
+                width: 240,
+                height: 240,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
@@ -257,7 +257,7 @@ class _ChestHero extends StatelessWidget {
               if (t == 0)
                 TearablePack(
                   key: const ValueKey('loot-pack'),
-                  height: 160,
+                  height: 220,
                   glow: AppColors.gift,
                   onTorn: onTorn,
                 )
@@ -267,7 +267,7 @@ class _ChestHero extends StatelessWidget {
                   child: Transform.translate(
                     offset: Offset(0, 36 * ((t - 0.5) / 0.5).clamp(0.0, 1.0)),
                     child: PackView3D(
-                      height: 160,
+                      height: 220,
                       tear: alreadyTorn ? 1 : (t / 0.5).clamp(0.0, 1.0),
                       glow: AppColors.gift,
                     ),

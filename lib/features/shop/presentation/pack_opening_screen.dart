@@ -220,9 +220,12 @@ class _Stage extends StatelessWidget {
         final cols = min(count, perRow);
         final rows = (count / cols).ceil();
         final cell = cardHeight + _labelSpace;
-        final stageHeight = rows * cell + (rows - 1) * _gap;
+        final gridHeight = rows * cell + (rows - 1) * _gap;
+        // El sobre es grande: el escenario tiene al menos su alto.
+        final stageHeight = max(gridHeight, cardHeight * 1.5 + 30);
+        final gridTop = (stageHeight - gridHeight) / 2;
         final center = Offset(width / 2, stageHeight / 2);
-        final packHeight = min(cardHeight * 0.95, max(120.0, stageHeight - 30));
+        final packHeight = max(120.0, stageHeight - 30);
 
         Offset slot(int i) {
           final row = i ~/ cols;
@@ -230,7 +233,7 @@ class _Stage extends StatelessWidget {
           final left =
               (width - (inRow * cardWidth + (inRow - 1) * _gap)) / 2 +
               (i - row * cols) * (cardWidth + _gap);
-          return Offset(left, row * (cell + _gap));
+          return Offset(left, gridTop + row * (cell + _gap));
         }
 
         return SizedBox(
@@ -440,6 +443,14 @@ class _FlyIn extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final t = window.transform(animation.value);
+        // Ya aterrizó: se muestra tal cual, sin transformaciones, para que
+        // todas las cartas queden del mismo tamaño y sin encimarse.
+        if (animation.value >= end) {
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(width: width, height: cardHeight, child: child),
+          );
+        }
         final across = Curves.easeOutCubic.transform(t);
         final drop = Curves.bounceOut.transform(t);
         final arc = 70 * sin(pi * across) * (1 - t);
@@ -485,7 +496,14 @@ class _FlyIn extends StatelessWidget {
               child: Transform(
                 alignment: Alignment.center,
                 transform: matrix,
-                child: child,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: width,
+                    height: cardHeight,
+                    child: child,
+                  ),
+                ),
               ),
             ),
           ],

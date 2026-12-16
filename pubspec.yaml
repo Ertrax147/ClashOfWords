@@ -32,6 +32,9 @@ flutter:
     - assets/cards/
     - assets/packs/
 
+  shaders:
+    - shaders/foil.frag
+
   fonts:
     # Fredoka, licencia SIL OFL 1.1 (fonts.google.com/specimen/Fredoka).
     - family: Fredoka

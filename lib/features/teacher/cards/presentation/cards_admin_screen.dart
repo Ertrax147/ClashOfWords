@@ -9,7 +9,7 @@ import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import '../../../../core/widgets/game_ui.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import 'card_editor_dialogs.dart';
 
 /// Tipo de carta para filtrar la lista.

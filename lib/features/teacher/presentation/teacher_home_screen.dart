@@ -13,7 +13,7 @@ import '../codes/presentation/reward_codes_screen.dart';
 import '../courses/presentation/students_courses_screen.dart';
 import '../stats/presentation/stats_screen.dart';
 import '../../../core/widgets/game_ui.dart';
-import 'widgets/teacher_widgets.dart';
+import '../../../core/widgets/game_widgets.dart';
 
 /// Panel del profesor: navegación lateral entre las secciones del curso
 /// (RF-01), con el mismo estilo que el menú del estudiante.

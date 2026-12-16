@@ -8,7 +8,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../history/domain/match_record.dart';
 import '../../../../core/widgets/game_ui.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/roster_providers.dart';
 import '../domain/stats_repository.dart';

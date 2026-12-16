@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_dimens.dart';
-import '../../../../core/theme/app_motion.dart';
-import '../../../../core/theme/rarity_colors.dart';
-import '../../../../core/widgets/gradient_button.dart';
-import '../../../../core/widgets/game_ui.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_motion.dart';
+import '../theme/rarity_colors.dart';
+import 'gradient_button.dart';
+import 'game_ui.dart';
 
 /// Piezas visuales compartidas por las secciones del panel del profesor:
 /// aparición escalonada, tarjetas con efecto al pasar el mouse, encabezados

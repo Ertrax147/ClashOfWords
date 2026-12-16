@@ -8,6 +8,7 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
+import 'pack_effects.dart';
 
 /// Rarity de una carta; `null` para un Initial Effect, que no tiene.
 Rarity? rarityOfCard(GameCard card) => switch (card) {
@@ -63,6 +64,7 @@ class FlipRevealCard extends StatelessWidget {
     required this.catalog,
     required this.height,
     this.showLabel = true,
+    this.aura = false,
   });
 
   /// Avance del giro y del destello, de 0 (boca abajo) a 1 (revelada).
@@ -79,6 +81,10 @@ class FlipRevealCard extends StatelessWidget {
 
   /// Si muestra el nombre de la Rarity debajo al revelarse.
   final bool showLabel;
+
+  /// Si, boca abajo, la carta late con el color de su Rarity (Rare o mejor)
+  /// para anunciar lo que hay dentro antes de darla vuelta.
+  final bool aura;
 
   @override
   Widget build(BuildContext context) {
@@ -122,10 +128,13 @@ class FlipRevealCard extends StatelessWidget {
                   blurRadius: 40 * burst,
                 ),
             ];
+            // La carta crece un poco con el destello de las más raras.
+            final pop = 1 + 0.1 * burst * strength;
             return Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, 0.001)
+                ..scaleByDouble(pop, pop, pop, 1)
                 ..rotateY(angle),
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -138,6 +147,33 @@ class FlipRevealCard extends StatelessWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
+                      // Aviso de rareza antes de darla vuelta.
+                      if (aura &&
+                          glow != null &&
+                          strength >= 0.65 &&
+                          value < 0.02)
+                        Positioned.fill(
+                          child: PulseAura(color: glow, strength: strength),
+                        ),
+                      // Rayos de luz de las legendarias.
+                      if (glow != null && strength >= 0.85 && burst > 0)
+                        Positioned.fill(
+                          child: OverflowBox(
+                            maxWidth: double.infinity,
+                            maxHeight: double.infinity,
+                            child: SizedBox(
+                              width: width * 3.4,
+                              height: width * 3.4,
+                              child: CustomPaint(
+                                painter: RaysPainter(
+                                  color: glow,
+                                  rotation: value * 2.2,
+                                  intensity: burst,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       // Onda de luz que se abre detrás de las cartas que
                       // valen la pena (Rare o más).
                       if (glow != null && strength >= 0.65 && burst > 0)

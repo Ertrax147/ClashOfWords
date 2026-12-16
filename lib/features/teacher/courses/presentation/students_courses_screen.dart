@@ -8,7 +8,7 @@ import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../../core/widgets/game_ui.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';

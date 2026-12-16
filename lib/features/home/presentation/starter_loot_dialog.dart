@@ -13,6 +13,7 @@ import '../../../core/widgets/gradient_button.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../deck_builder/domain/saved_deck.dart';
+import '../../shop/presentation/pack_effects.dart';
 import '../../shop/presentation/reveal_widgets.dart';
 import '../../shop/presentation/shop_dialog_frame.dart';
 
@@ -204,12 +205,10 @@ class _ChestHero extends StatelessWidget {
   final Animation<double> idle;
   final Animation<double> open;
 
-  static const _deck = CardBackStack(height: 104);
-
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 150,
+      height: 190,
       child: AnimatedBuilder(
         animation: Listenable.merge([idle, open]),
         builder: (context, _) {
@@ -243,7 +242,14 @@ class _ChestHero extends StatelessWidget {
                 offset: Offset(0, -bob),
                 child: Transform.rotate(
                   angle: shake,
-                  child: Transform.scale(scale: scale, child: _deck),
+                  child: Transform.scale(
+                    scale: scale,
+                    child: SealedPack(
+                      width: 96,
+                      height: 138,
+                      shine: (idle.value + t * 3) % 1,
+                    ),
+                  ),
                 ),
               ),
               // Anillo que se expande con el destello.
@@ -256,6 +262,21 @@ class _ChestHero extends StatelessWidget {
                     border: Border.all(
                       color: AppColors.gift.withValues(alpha: 1 - flash),
                       width: 4,
+                    ),
+                  ),
+                ),
+              // Chispas que salen del cofre al abrirse.
+              if (t > 0.65)
+                IgnorePointer(
+                  child: SizedBox(
+                    width: 380,
+                    height: 380,
+                    child: CustomPaint(
+                      painter: BurstPainter(
+                        progress: ((t - 0.65) / 0.35).clamp(0.0, 0.999),
+                        color: AppColors.gift,
+                        radius: 180,
+                      ),
                     ),
                   ),
                 ),

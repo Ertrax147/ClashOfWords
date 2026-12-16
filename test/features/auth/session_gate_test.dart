@@ -1,3 +1,4 @@
+import 'package:clash_of_words/core/widgets/app_panel.dart';
 import 'package:clash_of_words/features/auth/auth_providers.dart';
 import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/auth/presentation/session_gate.dart';
@@ -45,7 +46,7 @@ void main() {
   ) async {
     await pump(tester, containerWith(null));
 
-    expect(find.text('Sign In'), findsOne);
+    expect(find.text('Sign In').hitTestable(), findsOne);
   });
 
   testWidgets('the Teacher tab swaps the form inside the same card', (
@@ -57,15 +58,36 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    // Los dos formularios siguen montados: solo el de la pestaña activa se
+    // puede tocar.
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Sign In'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Email').hitTestable(), findsOneWidget);
+    expect(find.text('Sign In').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Username').hitTestable(), findsNothing);
 
     await tester.tap(find.text('Student'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Email'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Username').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Email').hitTestable(), findsNothing);
+  });
+
+  testWidgets('the card keeps its height when changing tabs', (tester) async {
+    await pump(tester, containerWith(null));
+    final card = find.byType(AppPanel);
+    final studentHeight = tester.getSize(card).height;
+
+    await tester.tap(find.text('Teacher'));
+    await tester.pump();
+    // A mitad de la transición la tarjeta ya mide lo mismo.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(card).height, studentHeight);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getSize(card).height, studentHeight);
+
+    await tester.tap(find.text('Student'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getSize(card).height, studentHeight);
   });
 
   testWidgets("shows the student's menu for a student session", (tester) async {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
@@ -14,7 +16,9 @@ import 'teacher_login_form.dart';
 /// personales, recordado en la tablet (RF-01, RNF-05).
 ///
 /// Las pestañas "Student / Teacher" cambian el formulario dentro de la misma
-/// tarjeta, sin cambiar de pantalla.
+/// tarjeta, sin cambiar de pantalla. Los dos formularios quedan montados uno
+/// sobre otro: la tarjeta mide lo del más alto y no cambia de tamaño al
+/// pasar de una pestaña a otra; solo se funden uno en el otro.
 class StudentLoginScreen extends ConsumerStatefulWidget {
   /// Crea la pantalla.
   const StudentLoginScreen({super.key});
@@ -25,12 +29,16 @@ class StudentLoginScreen extends ConsumerStatefulWidget {
 
 class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
   final _usernameController = TextEditingController();
+  final _usernameFocus = FocusNode();
+  final _emailFocus = FocusNode();
   bool _submitting = false;
   LoginRole _role = LoginRole.student;
 
   @override
   void dispose() {
     _usernameController.dispose();
+    _usernameFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -44,19 +52,54 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
         .signInStudent(_usernameController.text);
   }
 
+  void _selectRole(LoginRole role) {
+    if (role == _role) return;
+    setState(() => _role = role);
+    // El formulario que se muestra recibe el foco una vez que deja de estar
+    // excluido, en el cuadro siguiente.
+    final target = role == LoginRole.student ? _usernameFocus : _emailFocus;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.requestFocus();
+    });
+  }
+
+  /// Muestra [form] o lo oculta fundiéndolo, sin quitarlo del árbol para
+  /// que siga ocupando su alto. El oculto no recibe toques, foco ni lector
+  /// de pantalla.
+  Widget _tabBody({required bool visible, required Widget form}) {
+    return ExcludeFocus(
+      excluding: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            duration: AppMotion.of(context, AppMotion.standard),
+            curve: AppMotion.curve,
+            opacity: visible ? 1 : 0,
+            child: form,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _studentForm() {
     return Column(
       key: const ValueKey('student-form'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Enter the username your teacher gave you.',
-          style: TextStyle(color: AppColors.lavender),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _usernameController,
+          focusNode: _usernameFocus,
           autofocus: true,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
@@ -65,7 +108,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
             prefixIcon: Icon(Icons.person_outline),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: AppSpacing.lg),
         GradientButton(
           onPressed: _submitting ? null : _submit,
           child: const Text('Sign In'),
@@ -80,7 +123,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
     final card = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: AppPanel(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,7 +133,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               'Choose your role to continue',
               textAlign: TextAlign.center,
@@ -98,25 +141,31 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
                 color: AppColors.lavender,
               ),
             ),
-            const SizedBox(height: 16),
-            RoleSelector(
-              role: _role,
-              onChanged: (role) => setState(() => _role = role),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
+            RoleSelector(role: _role, onChanged: _selectRole),
+            const SizedBox(height: AppSpacing.lg),
+            // El Stack mide lo del formulario más alto, así que la tarjeta
+            // no cambia de alto al cambiar de pestaña. Si el formulario del
+            // profesor cambia (error, código), AnimatedSize suaviza el salto.
             AnimatedSize(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOut,
+              duration: AppMotion.of(context, AppMotion.standard),
+              curve: AppMotion.curve,
               alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topCenter,
-                  children: [...previous, ?current],
-                ),
-                child: _role == LoginRole.student
-                    ? _studentForm()
-                    : const TeacherLoginForm(key: ValueKey('teacher-form')),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  _tabBody(
+                    visible: _role == LoginRole.student,
+                    form: _studentForm(),
+                  ),
+                  _tabBody(
+                    visible: _role == LoginRole.teacher,
+                    form: TeacherLoginForm(
+                      key: const ValueKey('teacher-form'),
+                      emailFocusNode: _emailFocus,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -143,7 +192,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
                               width: 260,
                               child: AppLogo(size: 120),
                             ),
-                            const SizedBox(width: 32),
+                            const SizedBox(width: AppSpacing.xxl),
                             Flexible(child: card),
                           ],
                         )

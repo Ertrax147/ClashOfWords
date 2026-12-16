@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
 import '../domain/auth_repository.dart';
@@ -11,7 +12,11 @@ import '../domain/auth_repository.dart';
 /// "Teacher".
 class TeacherLoginForm extends ConsumerStatefulWidget {
   /// Crea el formulario.
-  const TeacherLoginForm({super.key});
+  const TeacherLoginForm({super.key, this.emailFocusNode});
+
+  /// Foco del campo de email, para que la pantalla lo pida al abrir la
+  /// pestaña (el formulario queda montado aunque no se vea).
+  final FocusNode? emailFocusNode;
 
   @override
   ConsumerState<TeacherLoginForm> createState() => _TeacherLoginFormState();
@@ -86,35 +91,43 @@ class _TeacherLoginFormState extends ConsumerState<TeacherLoginForm> {
   List<Widget> _credentialsForm() => [
     TextField(
       controller: _emailController,
-      autofocus: true,
+      focusNode: widget.emailFocusNode,
       keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      autofillHints: const [AutofillHints.username],
       decoration: const InputDecoration(
         labelText: 'Email',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.mail_outline),
       ),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: AppSpacing.md),
     TextField(
       controller: _passwordController,
       obscureText: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _submitCredentials(),
+      autofillHints: const [AutofillHints.password],
       decoration: const InputDecoration(
         labelText: 'Password',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.lock_outline),
       ),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     ..._errorText(),
     GradientButton(
       onPressed: _submitting ? null : _submitCredentials,
-      child: const Text('Sign in'),
+      child: const Text('Sign In'),
     ),
   ];
 
   List<Widget> _codeForm(TeacherChallenge challenge) => [
-    Text('Welcome, ${challenge.displayName}. Enter your security code.'),
-    const SizedBox(height: 12),
+    Text(
+      'Welcome, ${challenge.displayName}. Enter your security code.',
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(color: AppColors.lavender),
+    ),
+    const SizedBox(height: AppSpacing.md),
     TextField(
       controller: _codeController,
       autofocus: true,
@@ -123,10 +136,10 @@ class _TeacherLoginFormState extends ConsumerState<TeacherLoginForm> {
       onSubmitted: (_) => _submitCode(),
       decoration: const InputDecoration(
         labelText: 'Security code',
-        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.pin_outlined),
       ),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     ..._errorText(),
     GradientButton(
       onPressed: _submitting ? null : _submitCode,
@@ -138,8 +151,16 @@ class _TeacherLoginFormState extends ConsumerState<TeacherLoginForm> {
     final error = _error;
     if (error == null) return const [];
     return [
-      Text(error, style: const TextStyle(color: AppColors.error)),
-      const SizedBox(height: 12),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          error,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
     ];
   }
 }

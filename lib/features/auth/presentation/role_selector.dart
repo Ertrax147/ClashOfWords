@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimens.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_theme.dart';
 
 /// Rol elegido en el login.
 enum LoginRole {
@@ -12,7 +15,7 @@ enum LoginRole {
 }
 
 /// Pestañas en píldora "Student / Teacher": la píldora morada se desliza de
-/// una a otra (250 ms).
+/// una a otra (250 ms). Cada pestaña responde al mouse y al teclado.
 class RoleSelector extends StatelessWidget {
   /// Crea el selector.
   const RoleSelector({super.key, required this.role, required this.onChanged});
@@ -25,31 +28,28 @@ class RoleSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final labelStyle = Theme.of(context).textTheme.titleSmall;
+
     Widget tab(LoginRole value, String label, IconData icon) {
       return Expanded(
         child: Semantics(
           button: true,
           selected: role == value,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          excludeSemantics: true,
+          label: label,
+          child: InkWell(
             onTap: () => onChanged(value),
+            customBorder: const StadiumBorder(),
+            splashFactory: InkRipple.splashFactory,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints: const BoxConstraints(minHeight: minTouchTarget),
               alignment: Alignment.center,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(icon, size: 20, color: AppColors.textPrimary),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontFamily: 'Fredoka',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(label, style: labelStyle),
                 ],
               ),
             ),
@@ -59,17 +59,17 @@ class RoleSelector extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(AppSpacing.xs),
       decoration: BoxDecoration(
         color: AppColors.input,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Stack(
         children: [
           Positioned.fill(
             child: AnimatedAlign(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOut,
+              duration: AppMotion.of(context, AppMotion.standard),
+              curve: AppMotion.curve,
               alignment: role == LoginRole.student
                   ? Alignment.centerLeft
                   : Alignment.centerRight,
@@ -81,17 +81,22 @@ class RoleSelector extends StatelessWidget {
                     gradient: const LinearGradient(
                       colors: [AppColors.accent, AppColors.magenta],
                     ),
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                 ),
               ),
             ),
           ),
-          Row(
-            children: [
-              tab(LoginRole.student, 'Student', Icons.school_outlined),
-              tab(LoginRole.teacher, 'Teacher', Icons.badge_outlined),
-            ],
+          // Material propio, sobre la píldora, para que se vean el hover y el
+          // foco de cada pestaña.
+          Material(
+            type: MaterialType.transparency,
+            child: Row(
+              children: [
+                tab(LoginRole.student, 'Student', Icons.school_outlined),
+                tab(LoginRole.teacher, 'Teacher', Icons.badge_outlined),
+              ],
+            ),
           ),
         ],
       ),

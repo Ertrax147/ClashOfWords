@@ -7,8 +7,10 @@ import '../../collection/domain/collection.dart';
 import '../../collection/domain/collection_repository.dart';
 import '../../profile/domain/profile_repository.dart';
 import '../domain/redeem_code.dart';
+import '../domain/redemption_ledger.dart';
 import '../domain/shop_repository.dart';
 import 'local_pack_generator.dart';
+import 'local_redemption_ledger.dart';
 
 /// Precio de un sobre por defecto, en coins (RF-12).
 const defaultPackPrice = 50;
@@ -27,6 +29,7 @@ class LocalShopRepository implements ShopRepository {
     required this.generator,
     required this.connectivity,
     this.codes = const EmptyRedeemCodeSource(),
+    this.ledger = const LocalRedemptionLedger(),
     this.packPrice = defaultPackPrice,
   });
 
@@ -48,6 +51,9 @@ class LocalShopRepository implements ShopRepository {
   /// Códigos de canje conocidos.
   final RedeemCodeSource codes;
 
+  /// Registro de los canjes hechos.
+  final RedemptionLedger ledger;
+
   @override
   final int packPrice;
 
@@ -56,8 +62,6 @@ class LocalShopRepository implements ShopRepository {
   Future<void> _lastOperation = Future.value();
 
   String get _purchasesKey => 'shop_purchases_$username';
-  String get _redeemedKey => 'shop_redeemed_$username';
-  String _countKey(String code) => 'shop_redemptions_$code';
 
   /// Corre [action] cuando terminan las operaciones anteriores.
   Future<T> _serialized<T>(Future<T> Function() action) {
@@ -97,25 +101,21 @@ class LocalShopRepository implements ShopRepository {
   @override
   Future<RedeemResult> redeemCode(String code) => _serialized(() async {
     await _requireConnection();
-    final normalized = code.trim().toUpperCase();
+    final normalized = normalizeRedeemCode(code);
     final redeemCode = normalized.isEmpty ? null : await codes.find(normalized);
     if (redeemCode == null) {
       throw const ShopException(codeLimitReachedCode);
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final redeemed = prefs.getStringList(_redeemedKey) ?? const <String>[];
-    if (redeemed.contains(normalized)) {
+    if (await ledger.hasRedeemed(username: username, code: normalized)) {
       throw const ShopException(codeAlreadyRedeemedCode);
     }
-    final count = prefs.getInt(_countKey(normalized)) ?? 0;
     final limit = redeemCode.maxRedemptions;
-    if (limit != null && count >= limit) {
+    if (limit != null && await ledger.countOf(normalized) >= limit) {
       throw const ShopException(codeLimitReachedCode);
     }
 
-    await prefs.setStringList(_redeemedKey, [...redeemed, normalized]);
-    await prefs.setInt(_countKey(normalized), count + 1);
+    await ledger.record(username: username, code: normalized);
 
     final cardIds = [
       for (var i = 0; i < redeemCode.packs; i++) ...generator.openPack(),

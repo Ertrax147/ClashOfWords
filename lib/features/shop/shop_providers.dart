@@ -9,18 +9,29 @@ import '../auth/domain/app_user.dart';
 import '../catalog/catalog_providers.dart';
 import '../collection/collection_providers.dart';
 import '../profile/profile_providers.dart';
+import '../teacher/codes/codes_providers.dart';
+import '../teacher/codes/data/teacher_redeem_code_source.dart';
 import 'data/local_pack_generator.dart';
+import 'data/local_redemption_ledger.dart';
 import 'data/local_shop_repository.dart';
 import 'domain/redeem_code.dart';
+import 'domain/redemption_ledger.dart';
 import 'domain/shop_repository.dart';
 
-/// Fuente de los códigos de canje que la tablet conoce. En debug trae unos
-/// códigos de prueba (`COINS50`, `PACK1`, `ONCE`); la etapa 7b los creará
-/// desde el panel del profesor. Los tests pueden reemplazarla.
+/// Fuente de los códigos de canje que la tablet conoce: los que generó el
+/// profesor en su panel y, solo en debug, unos de prueba (`COINS50`,
+/// `PACK1`, `ONCE`). Los tests pueden reemplazarla.
 final redeemCodeSourceProvider = Provider<RedeemCodeSource>(
-  (ref) => kDebugMode
-      ? const DebugRedeemCodeSource()
-      : const EmptyRedeemCodeSource(),
+  (ref) => CompositeRedeemCodeSource([
+    TeacherRedeemCodeSource(ref.watch(rewardCodeRepositoryProvider)),
+    if (kDebugMode) const DebugRedeemCodeSource(),
+  ]),
+);
+
+/// Registro de los canjes hechos, para la tienda y para el panel del
+/// profesor. Los tests pueden reemplazarlo.
+final redemptionLedgerProvider = Provider<RedemptionLedger>(
+  (ref) => const LocalRedemptionLedger(),
 );
 
 /// Generador al azar de los sobres. Los tests lo reemplazan por uno con
@@ -47,5 +58,6 @@ final shopRepositoryProvider = FutureProvider<ShopRepository>((ref) async {
     ),
     connectivity: ref.watch(connectivityServiceProvider),
     codes: ref.watch(redeemCodeSourceProvider),
+    ledger: ref.watch(redemptionLedgerProvider),
   );
 });

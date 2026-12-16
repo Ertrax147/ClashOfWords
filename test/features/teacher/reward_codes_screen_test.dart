@@ -1,3 +1,4 @@
+import 'package:clash_of_words/features/shop/data/local_redemption_ledger.dart';
 import 'package:clash_of_words/features/teacher/codes/codes_providers.dart';
 import 'package:clash_of_words/features/teacher/codes/data/local_reward_code_repository.dart';
 import 'package:clash_of_words/features/teacher/codes/domain/reward_code.dart';
@@ -70,6 +71,21 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'New code'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('each code shows how many times it was redeemed', (
+    tester,
+  ) async {
+    final created = await repository.create(
+      const RewardSpec(kind: RewardKind.coins, amount: 10, maxRedemptions: 3),
+    );
+    const ledger = LocalRedemptionLedger();
+    await ledger.record(username: 'ana', code: created.code);
+    await ledger.record(username: 'beto', code: created.code);
+
+    await pumpScreen(tester);
+
+    expect(find.text('Redeemed 2 of 3'), findsOneWidget);
+  });
 
   testWidgets('creating a coins code lists it (AC-T010-1)', (tester) async {
     await pumpScreen(tester);

@@ -4,13 +4,13 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
+import '../../../../core/widgets/card_inspector.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import '../../presentation/widgets/game_ui.dart';
 import '../../presentation/widgets/teacher_widgets.dart';
 import 'card_editor_dialogs.dart';
-import 'card_inspector.dart';
 
 /// Tipo de carta para filtrar la lista.
 enum _TypeFilter {
@@ -354,7 +354,11 @@ class _CardTile extends StatelessWidget {
                           cursor: SystemMouseCursors.click,
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: () => showCardInspector(context, entry),
+                            onTap: () => showCardViewer(
+                              context,
+                              asset: entry.imageAsset,
+                              accent: accent,
+                            ),
                           ),
                         ),
                       ),

@@ -3,19 +3,23 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:game_engine/game_engine.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_dimens.dart';
-import '../../../../core/theme/app_motion.dart';
-import '../../../../core/widgets/card_back.dart';
-import '../../../catalog/domain/card_catalog.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_motion.dart';
+import 'card_back.dart';
 
-/// Abre la carta [entry] agrandada al centro, con el fondo borroso, como el
-/// visor de cartas de un juego: un clic la da vuelta para ver el reverso con
-/// sus datos y sus habilidades. Se cierra con un clic afuera o con Esc.
-Future<void> showCardInspector(BuildContext context, CatalogEntry entry) {
+/// Abre la carta de la imagen [asset] agrandada al centro, con el fondo
+/// borroso, como el visor de cartas de un juego: un clic la da vuelta para ver
+/// el dorso oficial. Se cierra con un clic afuera o con Esc.
+///
+/// [accent] es el color del borde y del brillo (el de su Rarity). Lo usan el
+/// panel del profesor y el catálogo, la colección y las partidas del alumno.
+Future<void> showCardViewer(
+  BuildContext context, {
+  required String asset,
+  required Color accent,
+}) {
   final reduced = AppMotion.reduced(context);
   return showGeneralDialog<void>(
     context: context,
@@ -23,7 +27,7 @@ Future<void> showCardInspector(BuildContext context, CatalogEntry entry) {
     barrierLabel: 'Close card',
     barrierColor: Colors.black.withValues(alpha: 0.35),
     transitionDuration: reduced ? Duration.zero : AppMotion.enter,
-    pageBuilder: (_, _, _) => _CardInspector(entry: entry),
+    pageBuilder: (_, _, _) => _CardInspector(asset: asset, accent: accent),
     transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -50,9 +54,10 @@ Future<void> showCardInspector(BuildContext context, CatalogEntry entry) {
 }
 
 class _CardInspector extends StatefulWidget {
-  const _CardInspector({required this.entry});
+  const _CardInspector({required this.asset, required this.accent});
 
-  final CatalogEntry entry;
+  final String asset;
+  final Color accent;
 
   @override
   State<_CardInspector> createState() => _CardInspectorState();
@@ -61,18 +66,10 @@ class _CardInspector extends StatefulWidget {
 class _CardInspectorState extends State<_CardInspector> {
   bool _flipped = false;
 
-  Rarity? get _rarity => switch (widget.entry.card) {
-    Creature(:final rarity) => rarity,
-    Item(:final rarity) => rarity,
-    Effect(:final rarity) => rarity,
-    InitialEffect() => null,
-  };
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rarity = _rarity;
-    final accent = rarity == null ? Colors.amberAccent : rarityColor(rarity);
+    final accent = widget.accent;
     final size = MediaQuery.sizeOf(context);
     final height = math.min(size.height - 120, 580.0);
     final width = height * 500 / 707;
@@ -128,10 +125,7 @@ class _CardInspectorState extends State<_CardInspector> {
                                       accent: accent,
                                     ),
                                   )
-                                : _Front(
-                                    asset: widget.entry.imageAsset,
-                                    accent: accent,
-                                  ),
+                                : _Front(asset: widget.asset, accent: accent),
                           ),
                         ),
                       );

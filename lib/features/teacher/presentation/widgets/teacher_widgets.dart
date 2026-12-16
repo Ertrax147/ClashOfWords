@@ -4,6 +4,7 @@ import 'package:game_engine/game_engine.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/rarity_colors.dart';
 import '../../../../core/widgets/gradient_button.dart';
 import 'game_ui.dart';
 
@@ -15,13 +16,7 @@ import 'game_ui.dart';
 /// ninguna repite su animación sola: así no mantienen la pantalla ocupada.
 
 /// Color de una [Rarity] en el panel (franja, chip y brillo).
-Color rarityColor(Rarity rarity) => switch (rarity) {
-  Rarity.common => const Color(0xFF9CA3AF),
-  Rarity.uncommon => const Color(0xFF34D399),
-  Rarity.rare => const Color(0xFF60A5FA),
-  Rarity.epic => const Color(0xFFC084FC),
-  Rarity.legendary => const Color(0xFFFBBF24),
-};
+Color rarityColor(Rarity rarity) => rarityAccent(rarity);
 
 /// Hace aparecer a [child] con un fundido y un leve deslizamiento hacia
 /// arriba, una sola vez, como las cartas que se reparten al empezar una

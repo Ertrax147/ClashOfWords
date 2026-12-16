@@ -1,4 +1,6 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Dice si la tablet tiene conexión a internet (RF-08).
@@ -10,8 +12,35 @@ abstract interface class ConnectivityService {
   Future<bool> isOnline();
 }
 
-/// Implementación falsa mientras no hay servidor: siempre hay conexión, salvo
-/// que se apague con [online] para probar el modo sin conexión.
+/// Implementación real usando `connectivity_plus`, respetando el interruptor
+/// de depuración [isSimulatedOffline].
+class DeviceConnectivityService implements ConnectivityService {
+  DeviceConnectivityService({
+    Connectivity? connectivity,
+    this.isSimulatedOffline = false,
+  }) : _connectivity = connectivity ?? Connectivity();
+
+  final Connectivity _connectivity;
+
+  /// Si está activo el interruptor de depuración "sin conexión".
+  bool isSimulatedOffline;
+
+  @override
+  Future<bool> isOnline() async {
+    if (isSimulatedOffline) return false;
+    try {
+      final results = await _connectivity.checkConnectivity();
+      return results.any((result) => result != ConnectivityResult.none);
+    } on MissingPluginException {
+      // En entornos de test VM sin canal nativo disponible se asume conexión
+      // salvo que esté activo [isSimulatedOffline].
+      return true;
+    }
+  }
+}
+
+/// Implementación falsa para tests: siempre hay conexión, salvo que se apague
+/// con [online] para probar el modo sin conexión.
 class FakeConnectivityService implements ConnectivityService {
   /// Crea el servicio, con conexión por defecto.
   FakeConnectivityService({this.online = true});
@@ -25,12 +54,12 @@ class FakeConnectivityService implements ConnectivityService {
 
 /// Servicio de conexión de la app. Los tests pueden reemplazarlo.
 final connectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = FakeConnectivityService(
-    online: !ref.read(simulatedOfflineProvider),
+  final service = DeviceConnectivityService(
+    isSimulatedOffline: ref.read(simulatedOfflineProvider),
   );
   ref.listen(
     simulatedOfflineProvider,
-    (_, offline) => service.online = !offline,
+    (_, offline) => service.isSimulatedOffline = offline,
   );
   return service;
 });

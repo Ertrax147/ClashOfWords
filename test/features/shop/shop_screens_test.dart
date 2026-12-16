@@ -61,7 +61,7 @@ void main() {
   /// Manda al costado la carta de arriba, ya revelada (espera la pausa de
   /// las raras).
   Future<void> flick(WidgetTester tester, int index) async {
-    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 1800));
     await tester.tap(find.byKey(ValueKey('pack-card-$index')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
@@ -85,12 +85,10 @@ void main() {
           overrides: [catalogProvider.overrideWith((ref) => catalog)],
           child: MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: PackOpeningView(
-                  cardIds: ids,
-                  onBuyAnother: onBuyAnother,
-                  onDone: onDone ?? () {},
-                ),
+              body: PackOpeningView(
+                cardIds: ids,
+                onBuyAnother: onBuyAnother,
+                onDone: onDone ?? () {},
               ),
             ),
           ),
@@ -99,24 +97,19 @@ void main() {
       await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
     }
 
-    Future<void> flip(WidgetTester tester, int index) async {
-      await tearOpen(tester);
-      await tester.tap(find.byKey(ValueKey('pack-card-$index')));
-      // El primer frame arranca la animación; el segundo la termina.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-    }
-
-    testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
+    testWidgets('shows the top card face up and swipes it away (CU-11)', (
+      tester,
+    ) async {
       await pumpOpening(tester);
       await tearOpen(tester);
 
-      expect(find.byType(CardBackImage), findsNWidgets(3));
-      expect(find.byType(CardView), findsNothing);
-
-      await flip(tester, 0);
-
+      // La de arriba se ve de frente y las otras asoman boca abajo.
       expect(find.byType(CardBackImage), findsNWidgets(2));
+      expect(find.byType(CardView), findsOneWidget);
+
+      await flick(tester, 0);
+
+      expect(find.byType(CardBackImage), findsNWidgets(1));
       expect(find.byType(CardView), findsOneWidget);
     });
 
@@ -133,8 +126,8 @@ void main() {
       expect(find.text('Buy Another Pack'), findsNothing);
       expect(find.textContaining('PACK OPENED'), findsNothing);
 
+      await tearOpen(tester);
       for (var i = 0; i < 3; i++) {
-        await flip(tester, i);
         await flick(tester, i);
       }
 
@@ -187,9 +180,6 @@ void main() {
     Future<void> flipAll(WidgetTester tester) async {
       await tearOpen(tester);
       for (var i = 0; i < 3; i++) {
-        await tester.tap(find.byKey(ValueKey('pack-card-$i')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 600));
         await flick(tester, i);
       }
     }

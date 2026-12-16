@@ -412,7 +412,11 @@ class TearablePack extends StatefulWidget {
     required this.height,
     required this.glow,
     required this.onTorn,
+    this.tearNow = false,
   });
+
+  /// Si es verdadero, el sobre se arranca solo (por ejemplo con un botón).
+  final bool tearNow;
 
   /// Alto del sobre; el ancho sale de la proporción de su imagen.
   final double height;
@@ -453,6 +457,12 @@ class _TearablePackState extends State<TearablePack>
     _tearController.addStatusListener((status) {
       if (status == AnimationStatus.completed) _finish();
     });
+  }
+
+  @override
+  void didUpdateWidget(TearablePack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tearNow && !oldWidget.tearNow) _tearOff();
   }
 
   @override

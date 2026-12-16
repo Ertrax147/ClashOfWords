@@ -46,49 +46,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  testWidgets('the chest shakes and then deals the cards face down', (
+  testWidgets('the pack is cut and then the cards come out one by one', (
     tester,
   ) async {
     await pumpDialog(tester);
-    expect(find.text('22 Cards'), findsOneWidget);
-
-    await tester.tap(find.text('Open Chest'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    // A mitad del temblor el botón ya no se puede volver a tocar.
     expect(find.text('Starter Loot'), findsOneWidget);
     expect(find.byType(FlipRevealCard), findsNothing);
 
+    await tester.tap(find.text('Open Chest'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(FlipRevealCard), findsNWidgets(22));
-    expect(find.textContaining('Opening your cards'), findsOneWidget);
+    // Se ve el mazo (la de arriba y dos que asoman) y el botón de saltar.
+    expect(find.byType(FlipRevealCard), findsNWidgets(3));
+    expect(find.text('1/22'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
     expect(find.byType(RaritySummary), findsNothing);
   });
 
-  testWidgets('Skip reveals everything and shows the Rarity summary', (
-    tester,
-  ) async {
+  testWidgets('Skip shows every card and the Rarity summary', (tester) async {
     await pumpDialog(tester);
     await openChest(tester);
 
     await tester.tap(find.text('Skip'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 2500));
 
-    expect(find.text('You got 22 cards!'), findsOneWidget);
+    expect(find.byType(FlipRevealCard), findsNWidgets(22));
     expect(find.byType(RaritySummary), findsOneWidget);
     expect(find.text('1 Initial Effect'), findsOneWidget);
     expect(find.text('Understood'), findsOneWidget);
     expect(find.text('Skip'), findsNothing);
   });
 
-  testWidgets('the cards come out from the most common to the rarest', (
-    tester,
-  ) async {
+  testWidgets('the summary lists the cards from the most common to the '
+      'rarest', (tester) async {
     await pumpDialog(tester);
     await openChest(tester);
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 2500));
 
     final cards = tester
         .widgetList<FlipRevealCard>(find.byType(FlipRevealCard))

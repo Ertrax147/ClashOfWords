@@ -147,66 +147,71 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final opening = _opening;
     final theme = Theme.of(context);
 
-    return ShopDialogFrame(
-      icon: Icons.shopping_bag,
-      iconColor: AppColors.orange,
-      title: 'Vocabulary Card Shop',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const BalanceRow(),
-          const SizedBox(height: AppSpacing.xl),
-          if (opening == null) ...[
-            const _PackImage(),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Vocabulary Booster Pack',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Expands your collection with 3 randomly selected words from '
-              'the active catalog',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.lavender,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            GradientButton(
-              onPressed: _busy ? null : _buy,
-              child: Text('Buy Pack for $price Coins'),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.error,
-                  ),
-                ),
-              ),
-            ],
-            if (showConnectivitySwitch)
-              SwitchListTile(
-                title: const Text('Simulate no connection (debug)'),
-                value: ref.watch(simulatedOfflineProvider),
-                onChanged: ref.read(simulatedOfflineProvider.notifier).set,
-              ),
-          ] else
-            PackOpeningView(
+    return PackTakeover(
+      open: opening != null,
+      takeover: opening == null
+          ? const SizedBox.shrink()
+          : PackOpeningView(
               key: ValueKey('pack-$_packNumber'),
               cardIds: opening,
               error: _error,
               onBuyAnother: _busy ? null : _buy,
               onDone: () => Navigator.of(context).pop(),
             ),
-        ],
+      child: ShopDialogFrame(
+        icon: Icons.shopping_bag,
+        iconColor: AppColors.orange,
+        title: 'Vocabulary Card Shop',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const BalanceRow(),
+            const SizedBox(height: AppSpacing.xl),
+            if (opening == null) ...[
+              const _PackImage(),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Vocabulary Booster Pack',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Expands your collection with 3 randomly selected words from '
+                'the active catalog',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppColors.lavender,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              GradientButton(
+                onPressed: _busy ? null : _buy,
+                child: Text('Buy Pack for $price Coins'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+              ],
+              if (showConnectivitySwitch)
+                SwitchListTile(
+                  title: const Text('Simulate no connection (debug)'),
+                  value: ref.watch(simulatedOfflineProvider),
+                  onChanged: ref.read(simulatedOfflineProvider.notifier).set,
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }

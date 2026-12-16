@@ -162,7 +162,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
     final reduced = AppMotion.reduced(context);
     setState(() {
       _torn = true;
-      _readyAt = DateTime.now().add(const Duration(milliseconds: 2200));
+      _readyAt = DateTime.now().add(const Duration(milliseconds: 1900));
       if (_bulk) _stage = _BulkStage.dealing;
     });
     if (reduced) {
@@ -201,7 +201,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
     setState(() {
       _stage = _BulkStage.spotlight;
       _spot = 0;
-      _readyAt = DateTime.now().add(const Duration(milliseconds: 2000));
+      _readyAt = DateTime.now().add(const Duration(milliseconds: 1200));
     });
   }
 
@@ -238,9 +238,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
       } else {
         _current++;
         final rare = _rank(catalog, ids[_current]) >= 2;
-        _readyAt = DateTime.now().add(
-          Duration(milliseconds: rare ? 1700 : 900),
-        );
+        _readyAt = DateTime.now().add(Duration(milliseconds: rare ? 700 : 250));
       }
     });
     return true;
@@ -257,7 +255,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
       if (_spot >= _rares.length) {
         _summary = true;
       } else {
-        _readyAt = DateTime.now().add(const Duration(milliseconds: 1900));
+        _readyAt = DateTime.now().add(const Duration(milliseconds: 1200));
       }
     });
     return true;
@@ -356,9 +354,14 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
         ],
       );
     } else if (_summary) {
-      stage = _SummaryGrid(ids: ids, catalog: catalog);
+      stage = _SummaryGrid(
+        key: const ValueKey('summary'),
+        ids: ids,
+        catalog: catalog,
+      );
     } else {
       stage = _PackStage(
+        key: const ValueKey('stage'),
         ids: ids,
         catalog: catalog,
         flight: _flight,
@@ -438,7 +441,14 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                       ],
                     ),
                   ),
-                  Expanded(child: stage),
+                  Expanded(
+                    child: _bulk
+                        ? stage
+                        : AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 350),
+                            child: stage,
+                          ),
+                  ),
                   if (!_torn && widget.openButtonLabel != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -502,17 +512,21 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                 ],
               ),
               // Foco de luz sobre cada carta rara de la cascada.
-              if (inSpotlight)
-                Positioned.fill(
-                  child: _Spotlight(
-                    key: ValueKey('spot-$_spot'),
-                    card: catalog.byId(ids[_rares[_spot]])!.card,
-                    catalog: catalog,
-                    position: _spot + 1,
-                    total: _rares.length,
-                    onAdvance: _advanceSpot,
-                  ),
+              Positioned.fill(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: inSpotlight
+                      ? _Spotlight(
+                          key: ValueKey('spot-$_spot'),
+                          card: catalog.byId(ids[_rares[_spot]])!.card,
+                          catalog: catalog,
+                          position: _spot + 1,
+                          total: _rares.length,
+                          onAdvance: _advanceSpot,
+                        )
+                      : const SizedBox.shrink(key: ValueKey('no-spot')),
                 ),
+              ),
               // Saltar: una píldora clara abajo a la derecha, lejos del texto.
               if (_torn && !_summary)
                 Positioned(
@@ -647,6 +661,7 @@ class _PackTakeoverState extends State<PackTakeover> {
 /// sobre (las cartas las dibuja la cascada).
 class _PackStage extends StatelessWidget {
   const _PackStage({
+    super.key,
     required this.ids,
     required this.catalog,
     required this.flight,
@@ -681,10 +696,7 @@ class _PackStage extends StatelessWidget {
           min((h - 64) * 0.94, (w * 0.8) / cardAspectRatio),
         );
         final cardWidth = cardHeight * cardAspectRatio;
-        final packHeight = max(
-          160.0,
-          min(h * 0.94 - 24, (w * 0.8) / packAspect),
-        );
+        final packHeight = max(160.0, min(h * 0.68, (w * 0.8) / packAspect));
         final packWidth = packHeight * packAspect;
         // Escala con la que el mazo cabe dentro del sobre.
         final startScale = ((packWidth * 0.78) / cardWidth).clamp(0.2, 1.0);
@@ -1191,7 +1203,7 @@ double _fitCardHeight(double w, double h, int count) {
 
 /// Resumen a pantalla completa: todas las cartas, lo más grandes que quepan.
 class _SummaryGrid extends StatelessWidget {
-  const _SummaryGrid({required this.ids, required this.catalog});
+  const _SummaryGrid({super.key, required this.ids, required this.catalog});
 
   final List<String> ids;
   final CardCatalog catalog;
@@ -1408,7 +1420,7 @@ class _SpotlightState extends State<_Spotlight>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 1500),
   );
   double _dx = 0;
 
@@ -1524,7 +1536,7 @@ class _SpotlightState extends State<_Spotlight>
                   Positioned(
                     bottom: 20,
                     child: Opacity(
-                      opacity: ((t - 0.8) / 0.2).clamp(0.0, 1.0),
+                      opacity: ((t - 0.6) / 0.2).clamp(0.0, 1.0),
                       child: const Text(
                         'Swipe or tap to continue',
                         style: TextStyle(color: AppColors.lavender),

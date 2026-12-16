@@ -504,10 +504,31 @@ class _TearablePackState extends State<TearablePack>
     _tearController.reverse();
   }
 
+  /// Margen extra alrededor del sobre que también cuenta para el corte.
+  static const _hitMargin = 28.0;
+
+  /// Cuánto hay que deslizar en horizontal para cortar: el 60 % del ancho.
+  double get _span => widget.height * packAspect * 0.6;
+
+  /// Distancia horizontal deslizada en el gesto actual.
+  double _dist = 0;
+
+  void _endDrag() {
+    if (_torn || !_dragging) return;
+    if (_drag >= 0.66) {
+      _tearOff();
+    } else {
+      _springBack();
+    }
+  }
+
   void _setTilt(Offset local) => setState(
     () => _tilt = Offset(
-      (local.dx / (widget.height * packAspect) * 2 - 1).clamp(-1.0, 1.0),
-      (local.dy / widget.height * 2 - 1).clamp(-1.0, 1.0),
+      ((local.dx - _hitMargin) / (widget.height * packAspect) * 2 - 1).clamp(
+        -1.0,
+        1.0,
+      ),
+      ((local.dy - _hitMargin) / widget.height * 2 - 1).clamp(-1.0, 1.0),
     ),
   );
 
@@ -528,86 +549,85 @@ class _TearablePackState extends State<TearablePack>
         label: 'Sealed pack. Drag across the top to open it',
         excludeSemantics: true,
         onTap: _tearOff,
-        child: GestureDetector(
+        // Se leen los punteros directamente (en vez de un reconocedor de
+        // arrastre) para que ningún gesto vecino compita con el corte, con
+        // mouse o con el dedo. El área se extiende más allá del sobre.
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPanStart: (_) {
+          onPointerDown: (_) {
             if (_torn) return;
             _tearController.stop();
             _dragging = true;
             _drag = _tearController.value;
+            _dist = _drag * _span;
           },
-          onPanUpdate: (details) {
-            if (_torn) return;
+          onPointerMove: (event) {
+            if (_torn || !_dragging) return;
             setState(() {
-              _drag =
-                  (_drag +
-                          details.delta.dx.abs() /
-                              ((widget.height * packAspect) * 0.9))
-                      .clamp(0.0, 1.0);
+              _dist += event.delta.dx.abs();
+              _drag = (_dist / _span).clamp(0.0, 1.0);
               _tilt = Offset(
-                (details.delta.dx / 12 + _tilt.dx).clamp(-1.0, 1.0),
+                (event.delta.dx / 12 + _tilt.dx).clamp(-1.0, 1.0),
                 _tilt.dy,
               );
             });
             if (_drag >= 1) _tearOff();
           },
-          onPanEnd: (_) {
-            if (_torn) return;
-            if (_drag >= 0.55) {
-              _tearOff();
-            } else {
-              _springBack();
-            }
-          },
-          // Sigue al puntero con un poco de retraso, como un sobre en la mano.
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.topCenter,
-            children: [
-              TweenAnimationBuilder<Offset>(
-                tween: Tween<Offset>(
-                  end: _hovering || _dragging || _torn
-                      ? _tilt
-                      : Offset(
-                          sin(_sway.value * pi * 2 - pi / 2) * 0.3,
-                          cos(_sway.value * pi) * 0.06,
-                        ),
-                ),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                builder: (context, tilt, _) => PackView3D(
-                  height: widget.height,
-                  tear: _tear,
-                  tilt: tilt,
-                  glow: widget.glow,
-                ),
-              ),
-              // Pista: una luz que corre por la tira invitando a deslizar.
-              if (!_torn && !_dragging && !_hovering && _tear == 0)
-                Positioned(
-                  top: widget.height * _stripFraction * 0.5 - 2,
-                  left: widget.height * packAspect * (0.1 + 0.7 * _sway.value),
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 34,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        color: Colors.white.withValues(alpha: 0.9),
-                        boxShadow: [
-                          BoxShadow(
-                            color: widget.glow.withValues(alpha: 0.9),
-                            blurRadius: 12,
-                            spreadRadius: 2,
+          onPointerUp: (_) => _endDrag(),
+          onPointerCancel: (_) => _endDrag(),
+          child: Padding(
+            padding: const EdgeInsets.all(_hitMargin),
+            // Sigue al puntero con un poco de retraso, como un sobre en la mano.
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                TweenAnimationBuilder<Offset>(
+                  tween: Tween<Offset>(
+                    end: _hovering || _dragging || _torn
+                        ? _tilt
+                        : Offset(
+                            sin(_sway.value * pi * 2 - pi / 2) * 0.3,
+                            cos(_sway.value * pi) * 0.06,
                           ),
-                        ],
+                  ),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, tilt, _) => PackView3D(
+                    height: widget.height,
+                    tear: _tear,
+                    tilt: tilt,
+                    glow: widget.glow,
+                  ),
+                ),
+                // Pista: una luz que corre por la tira invitando a deslizar.
+                if (!_torn && !_dragging && !_hovering && _tear == 0)
+                  Positioned(
+                    top: widget.height * _stripFraction * 0.5 - 2,
+                    left:
+                        widget.height * packAspect * (0.1 + 0.7 * _sway.value),
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 34,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          color: Colors.white.withValues(alpha: 0.9),
+                          boxShadow: [
+                            BoxShadow(
+                              color: widget.glow.withValues(alpha: 0.9),
+                              blurRadius: 12,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

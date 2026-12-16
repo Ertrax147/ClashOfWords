@@ -75,6 +75,8 @@ String explainDeckIssue(DeckIssue issue) => switch (issue) {
     'You can have at most ${DeckRules.maxCopies} copies of ${card.name} '
         '(you have $copies).',
   MissingInitialEffect() => 'Choose an Initial Effect.',
+  InactiveCard(:final card) =>
+    '${card.name} was disabled by your teacher: remove it from the deck.',
 };
 
 /// Aviso corto, en inglés, de lo que le falta a un mazo para poder guardarse.
@@ -89,4 +91,5 @@ String deckHint(DeckIssue issue) => switch (issue) {
   TooManyCopies(:final card) =>
     'Too many copies of ${card.name} (max ${DeckRules.maxCopies})',
   MissingInitialEffect() => 'Choose an Initial Effect',
+  InactiveCard(:final card) => '${card.name} was disabled',
 };

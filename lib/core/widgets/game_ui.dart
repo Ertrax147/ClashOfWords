@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
+import 'touch_hover.dart';
 
 /// Piezas de "interfaz de juego" del panel del profesor: marcos biselados con
 /// filete dorado, brasas de fondo, tarjetas que se inclinan, cupones y una
@@ -372,7 +373,8 @@ class Medallion extends StatelessWidget {
 }
 
 /// Envuelve una tarjeta para que se levante y se incline hacia donde está el
-/// mouse, con un reflejo que sigue al puntero, como una carta holográfica.
+/// mouse o el dedo, con un reflejo que sigue al puntero, como una carta
+/// holográfica. Al soltarla vuelve suave a reposo.
 class TiltCard extends StatefulWidget {
   /// Crea el efecto sobre [child]. [glow] es el color del resplandor.
   const TiltCard({
@@ -416,7 +418,7 @@ class _TiltCardState extends State<TiltCard> {
   Offset _pointer = Offset.zero;
   bool _hovered = false;
 
-  void _move(PointerEvent event) {
+  void _move(Offset local) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
     final size = box.size;
@@ -424,16 +426,22 @@ class _TiltCardState extends State<TiltCard> {
     setState(() {
       _hovered = true;
       _pointer = Offset(
-        (event.localPosition.dx / size.width * 2 - 1).clamp(-1, 1),
-        (event.localPosition.dy / size.height * 2 - 1).clamp(-1, 1),
+        (local.dx / size.width * 2 - 1).clamp(-1, 1),
+        (local.dy / size.height * 2 - 1).clamp(-1, 1),
       );
     });
   }
 
+  void _leave() => setState(() => _hovered = false);
+
   @override
   Widget build(BuildContext context) {
     final active = _hovered && widget.enabled && !AppMotion.reduced(context);
-    final duration = AppMotion.of(context, const Duration(milliseconds: 140));
+    // Sigue rápido al puntero y vuelve más lento a reposo al soltarla.
+    final duration = AppMotion.of(
+      context,
+      Duration(milliseconds: active ? 140 : 300),
+    );
     final tilt = Matrix4.identity()
       ..setEntry(3, 2, 0.0012)
       ..rotateX(active ? -_pointer.dy * 0.13 : 0)
@@ -442,10 +450,16 @@ class _TiltCardState extends State<TiltCard> {
     return Builder(
       builder: (context) {
         return MouseRegion(
-          onHover: _move,
-          onEnter: _move,
-          onExit: (_) => setState(() => _hovered = false),
-          child: AnimatedSlide(
+          onHover: (event) => _move(event.localPosition),
+          onEnter: (event) => _move(event.localPosition),
+          onExit: (_) => _leave(),
+          child: TouchHover(
+            enabled: widget.enabled,
+            onMove: _move,
+            onActive: (down) {
+              if (!down) _leave();
+            },
+            child: AnimatedSlide(
             duration: duration,
             curve: Curves.easeOut,
             offset: active ? const Offset(0, -0.025) : Offset.zero,
@@ -474,51 +488,72 @@ class _TiltCardState extends State<TiltCard> {
                 ),
                 // `passthrough`: el contenido ocupa todo el espacio de la tarjeta;
                 // si no, queda más angosto y el resplandor sobresale.
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    widget.child,
-                    if (widget.holo)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                widget.radius,
+                // El reflejo se anima hacia el puntero (o hacia el centro al
+                // soltarla), así no salta al levantar el dedo.
+                child: TweenAnimationBuilder<Offset>(
+                  tween: Tween<Offset>(end: active ? _pointer : Offset.zero),
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  builder: (context, pointer, child) =>
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: active ? 1 : 0),
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        builder: (context, level, child) => Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                            child!,
+                            if (widget.holo)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        widget.radius,
+                                      ),
+                                      backgroundBlendMode: BlendMode.overlay,
+                                      gradient: _holoGradient(
+                                        pointer,
+                                        0.07 + 0.15 * level,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              backgroundBlendMode: BlendMode.overlay,
-                              gradient: _holoGradient(
-                                active ? _pointer : Offset.zero,
-                                active ? 0.22 : 0.07,
+                            if (widget.glare && level > 0)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        widget.radius,
+                                      ),
+                                      gradient: RadialGradient(
+                                        center: Alignment(
+                                          pointer.dx,
+                                          pointer.dy,
+                                        ),
+                                        radius: 0.9,
+                                        colors: [
+                                          Colors.white.withValues(
+                                            alpha: 0.22 * level,
+                                          ),
+                                          Colors.white.withValues(alpha: 0),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                          ],
                         ),
+                        child: child,
                       ),
-                    if (active && widget.glare)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                widget.radius,
-                              ),
-                              gradient: RadialGradient(
-                                center: Alignment(_pointer.dx, _pointer.dy),
-                                radius: 0.9,
-                                colors: [
-                                  Colors.white.withValues(alpha: 0.22),
-                                  Colors.white.withValues(alpha: 0),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  child: widget.child,
                 ),
               ),
             ),
+          ),
           ),
         );
       },
@@ -751,7 +786,9 @@ class _TicketCardState extends State<TicketCard> {
   Widget build(BuildContext context) => MouseRegion(
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
-    child: AnimatedSlide(
+    child: TouchHover(
+      onActive: (value) => setState(() => _hovered = value),
+      child: AnimatedSlide(
       duration: AppMotion.of(context, AppMotion.quick),
       offset: _hovered ? const Offset(0.004, -0.03) : Offset.zero,
       child: SizedBox(
@@ -771,6 +808,7 @@ class _TicketCardState extends State<TicketCard> {
           ),
         ),
       ),
+    ),
     ),
   );
 }

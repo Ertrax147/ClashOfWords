@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../catalog/domain/card_catalog.dart';
+import '../../../../core/widgets/touch_hover.dart';
 import 'card_view.dart';
 
 /// Hand en abanico: las cartas un poco superpuestas y giradas desde el
@@ -124,7 +125,17 @@ class _HandFanState extends State<HandFan> {
                       if (_hovered == matchCard.id) _hovered = null;
                     })
                   : null,
-              child: AnimatedRotation(
+              // Con el dedo, la carta sube mientras se toca.
+              child: TouchHover(
+                enabled: widget.hoverLift,
+                onActive: (down) => setState(() {
+                  if (down) {
+                    _hovered = matchCard.id;
+                  } else if (_hovered == matchCard.id) {
+                    _hovered = null;
+                  }
+                }),
+                child: AnimatedRotation(
                 duration: _hoverTime,
                 turns: hovered ? 0 : offset * spread / (2 * pi),
                 alignment: Alignment.bottomCenter,
@@ -143,6 +154,7 @@ class _HandFanState extends State<HandFan> {
                         : () => widget.onTap!(matchCard),
                   ),
                 ),
+              ),
               ),
             ),
           );

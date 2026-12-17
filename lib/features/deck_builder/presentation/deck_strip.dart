@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/rarity_colors.dart';
+import '../../../core/widgets/touch_hover.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
 
@@ -115,7 +116,10 @@ class _StripCardState extends State<_StripCard> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
+        // Con el dedo sube mientras se toca.
+        child: TouchHover(
+          onActive: (value) => setState(() => _hovered = value),
+          child: GestureDetector(
           onTap: widget.onTap,
           // Aparece con un rebote al entrar al mazo.
           child: TweenAnimationBuilder<double>(
@@ -199,6 +203,7 @@ class _StripCardState extends State<_StripCard> {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

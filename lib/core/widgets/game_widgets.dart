@@ -7,6 +7,7 @@ import '../theme/app_motion.dart';
 import '../theme/rarity_colors.dart';
 import 'gradient_button.dart';
 import 'game_ui.dart';
+import 'touch_hover.dart';
 
 /// Piezas visuales compartidas por las secciones del panel del profesor:
 /// aparición escalonada, tarjetas con efecto al pasar el mouse, encabezados
@@ -275,19 +276,23 @@ class _HoverCardState extends State<HoverCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (value) => setState(() => _focused = value),
-        child: Opacity(
-          opacity: widget.dimmed ? 0.6 : 1,
-          child: AnimatedSlide(
-            duration: duration,
-            curve: AppMotion.curve,
-            offset: _hovered && !widget.selected
-                ? const Offset(0.004, -0.02)
-                : Offset.zero,
-            child: card,
+      // Con el dedo se enciende mientras se toca.
+      child: TouchHover(
+        onActive: (value) => setState(() => _hovered = value),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Opacity(
+            opacity: widget.dimmed ? 0.6 : 1,
+            child: AnimatedSlide(
+              duration: duration,
+              curve: AppMotion.curve,
+              offset: _hovered && !widget.selected
+                  ? const Offset(0.004, -0.02)
+                  : Offset.zero,
+              child: card,
+            ),
           ),
         ),
       ),
@@ -536,7 +541,8 @@ class DialogTitle extends StatelessWidget {
   );
 }
 
-/// Carta que se inclina con el mouse y se activa con Enter o Espacio: la base
+/// Carta que se inclina con el mouse o el dedo y se activa con Enter o
+/// Espacio: la base
 /// de las grillas de cartas del álbum, el catálogo y el Deck Builder.
 class TiltCardButton extends StatelessWidget {
   /// Crea el botón sobre [child]; [onActivate] corre con un toque lo maneje

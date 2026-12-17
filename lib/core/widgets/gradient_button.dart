@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'touch_hover.dart';
 
 /// Variante de color de un [GradientButton].
 enum GradientButtonStyle {
@@ -99,7 +100,10 @@ class _GradientButtonState extends State<GradientButton> {
             width: 3,
           ),
         ),
-        child: FilledButton(
+        // Con el dedo se levanta mientras se toca, como con el mouse.
+        child: TouchHover(
+          onActive: (value) => setState(() => _hovered = value),
+          child: FilledButton(
           onPressed: widget.onPressed,
           onHover: (value) => setState(() => _hovered = value),
           onFocusChange: (value) => setState(() => _focused = value),
@@ -115,6 +119,7 @@ class _GradientButtonState extends State<GradientButton> {
             shape: const StadiumBorder(),
           ),
           child: widget.child,
+        ),
         ),
       ),
     );

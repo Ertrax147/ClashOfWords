@@ -11,6 +11,7 @@ import '../theme/app_dimens.dart';
 import '../theme/app_motion.dart';
 import 'card_back.dart';
 import 'gradient_button.dart';
+import 'touch_hover.dart';
 
 /// Abre la carta de la imagen [asset] agrandada al centro, con el fondo
 /// borroso, como el visor de cartas de un juego: un clic la da vuelta para ver
@@ -88,6 +89,23 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
   bool _flipped = false;
   Offset _pointer = Offset.zero;
 
+  /// Si el mouse o el dedo están sobre la carta: el reflejo los sigue rápido;
+  /// al salir o soltar, vuelve más lento a reposo.
+  bool _following = false;
+
+  void _follow(Offset local, double width, double height) => setState(() {
+    _following = true;
+    _pointer = Offset(
+      (local.dx / width * 2 - 1).clamp(-1, 1),
+      (local.dy / height * 2 - 1).clamp(-1, 1),
+    );
+  });
+
+  void _rest() => setState(() {
+    _following = false;
+    _pointer = Offset.zero;
+  });
+
   @override
   void dispose() {
     // Corta la lectura al cerrar el visor.
@@ -115,18 +133,28 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Un toque la da vuelta; arrastrar el dedo (o pasar el mouse)
+              // inclina la carta y mueve el reflejo, sin darla vuelta.
               GestureDetector(
                 onTap: () => setState(() => _flipped = !_flipped),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
-                  onHover: (event) => setState(
-                    () => _pointer = Offset(
-                      (event.localPosition.dx / width * 2 - 1).clamp(-1, 1),
-                      (event.localPosition.dy / height * 2 - 1).clamp(-1, 1),
-                    ),
-                  ),
-                  onExit: (_) => setState(() => _pointer = Offset.zero),
-                  child: TweenAnimationBuilder<double>(
+                  onHover: (event) => _follow(event.localPosition, width, height),
+                  onExit: (_) => _rest(),
+                  child: TouchHover(
+                    onMove: (local) => _follow(local, width, height),
+                    onActive: (down) {
+                      if (!down) _rest();
+                    },
+                    child: TweenAnimationBuilder<Offset>(
+                      tween: Tween<Offset>(end: _pointer),
+                      duration: AppMotion.of(
+                        context,
+                        Duration(milliseconds: _following ? 90 : 320),
+                      ),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, pointer, _) =>
+                          TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: _flipped ? 1 : 0),
                     duration: AppMotion.of(
                       context,
@@ -140,8 +168,8 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
                         alignment: Alignment.center,
                         transform: Matrix4.identity()
                           ..setEntry(3, 2, 0.0012)
-                          ..rotateX(-_pointer.dy * 0.12 * (1 - value))
-                          ..rotateY(angle + _pointer.dx * 0.12 * (1 - value)),
+                          ..rotateX(-pointer.dy * 0.12 * (1 - value))
+                          ..rotateY(angle + pointer.dx * 0.12 * (1 - value)),
                         child: SizedBox(
                           width: width,
                           height: height,
@@ -167,12 +195,14 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
                                 : _Front(
                                     asset: widget.asset,
                                     accent: accent,
-                                    sheen: widget.shiny ? _pointer : null,
+                                    sheen: widget.shiny ? pointer : null,
                                   ),
                           ),
                         ),
                       );
                     },
+                          ),
+                    ),
                   ),
                 ),
               ),

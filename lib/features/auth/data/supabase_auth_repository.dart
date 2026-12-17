@@ -85,20 +85,33 @@ class SupabaseAuthRepository implements AuthRepository {
       final session = _supabase.auth.currentSession;
       if (session != null && !session.isExpired) {
         try {
-          final row = await _supabase
+          final prof = await _supabase
               .from('profesor')
               .select('id, nombre_usuario')
               .eq('id', session.user.id)
               .maybeSingle();
-          if (row != null) {
+          if (prof != null) {
             return Teacher(
-              id: row['id'] as String,
-              displayName: row['nombre_usuario'] as String,
+              id: prof['id'] as String,
+              displayName: prof['nombre_usuario'] as String,
+            );
+          }
+          final est = await _supabase
+              .from('estudiante')
+              .select('id, nombre_usuario, curso_id, activo')
+              .eq('id', session.user.id)
+              .maybeSingle();
+          if (est != null && est['activo'] == true) {
+            return Student(
+              id: est['id'] as String,
+              username: est['nombre_usuario'] as String,
+              courseId: (est['curso_id'] as String?) ?? '',
             );
           }
         } on Object {
+          final meta = session.user.userMetadata;
           final fallbackName =
-              (session.user.userMetadata?['nombre_usuario'] as String?) ??
+              (meta?['nombre_usuario'] as String?) ??
               session.user.email ??
               'Teacher';
           return Teacher(id: session.user.id, displayName: fallbackName);
@@ -109,8 +122,42 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<Student> signInStudent(String username) =>
-      _localFallback.signInStudent(username);
+  Future<Student> signInStudent(String username) async {
+    final normalized = username.trim().toLowerCase();
+    try {
+      final data = await _callFunction('login-estudiante', {
+        'nombre_usuario': normalized,
+      });
+      final est = data['estudiante'];
+      final session = data['session'];
+      if (est is! Map || session is! Map) {
+        throw const AuthException(invalidCredentialsCode);
+      }
+      final estMap = Map<String, dynamic>.from(est);
+      final sessionMap = Map<String, dynamic>.from(session);
+      final id = estMap['id'] as String?;
+      final name = estMap['nombre_usuario'] as String?;
+      final courseId = (estMap['curso_id'] as String?) ?? '';
+      final refreshToken = sessionMap['refresh_token'] as String?;
+      if (id == null ||
+          id.isEmpty ||
+          name == null ||
+          name.isEmpty ||
+          refreshToken == null ||
+          refreshToken.isEmpty) {
+        throw const AuthException(invalidCredentialsCode);
+      }
+
+      await _applySession(refreshToken);
+      return Student(id: id, username: name, courseId: courseId);
+    } on ApiError catch (e) {
+      throw AuthException(e.codigo);
+    } on AuthException {
+      rethrow;
+    } on Object {
+      throw const AuthException('NETWORK_ERROR');
+    }
+  }
 
   @override
   Future<TeacherChallenge> signInTeacher(String email, String password) async {

@@ -52,6 +52,41 @@ void main() {
     expect(llamadas[1]['pin'], '1234');
   });
 
+  test('completa login-estudiante, normaliza nombre y guarda sesion', () async {
+    Map<String, dynamic>? enviado;
+    String? tokenAplicado;
+
+    final repo = SupabaseAuthRepository(
+      localFallback: const LocalAuthRepository(teacherPin: ''),
+      invokeFunction: (fn, body) async {
+        expect(fn, 'login-estudiante');
+        enviado = body;
+        return {
+          'estudiante': {
+            'id': 'est-1',
+            'nombre_usuario': 'sofia5a',
+            'curso_id': 'curso-1',
+          },
+          'session': {
+            'access_token': 'acc-est',
+            'refresh_token': 'ref-est',
+            'expires_at': 1800000000,
+          },
+        };
+      },
+      setSession: (refreshToken) async {
+        tokenAplicado = refreshToken;
+      },
+    );
+
+    final student = await repo.signInStudent('  Sofia5A ');
+    expect(enviado?['nombre_usuario'], 'sofia5a');
+    expect(student.id, 'est-1');
+    expect(student.username, 'sofia5a');
+    expect(student.courseId, 'curso-1');
+    expect(tokenAplicado, 'ref-est');
+  });
+
   test('propaga INVALID_CREDENTIALS cuando el PIN o clave no calzan', () async {
     final repo = SupabaseAuthRepository(
       localFallback: const LocalAuthRepository(teacherPin: ''),

@@ -22,6 +22,7 @@ Future<bool> confirmAbility(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text('Use ${initialEffectName(kind)}?'),
       content: Text(
         '${activeAbilityText(kind)}\n\n'

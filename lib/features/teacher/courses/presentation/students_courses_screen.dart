@@ -439,6 +439,7 @@ class _StudentDetailsDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final overview = ref.watch(studentOverviewProvider(student.username));
     return AlertDialog(
+      scrollable: true,
       title: DialogTitle(icon: Icons.person, text: student.username),
       content: SizedBox(
         width: 320,
@@ -556,6 +557,7 @@ class _MoveStudentDialogState extends ConsumerState<_MoveStudentDialog> {
     ];
     final selected = _targetId ?? (others.isEmpty ? null : others.first.id);
     return AlertDialog(
+      scrollable: true,
       title: DialogTitle(
         icon: Icons.drive_file_move_outlined,
         text: 'Move ${widget.student.username}',
@@ -665,6 +667,7 @@ class _DeleteStudentDialogState extends ConsumerState<_DeleteStudentDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      scrollable: true,
       title: DialogTitle(
         icon: Icons.delete_outline,
         text: 'Delete ${widget.student.username}?',

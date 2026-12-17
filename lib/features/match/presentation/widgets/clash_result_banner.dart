@@ -13,7 +13,14 @@ import 'player_colors.dart';
 /// si hubo Tie. Si el sistema pide no animar, aparece de una vez.
 class ClashResultBanner extends StatefulWidget {
   /// Crea el aviso del [result].
-  const ClashResultBanner({super.key, required this.result});
+  const ClashResultBanner({
+    super.key,
+    required this.result,
+    this.local = humanPlayer,
+  });
+
+  /// Jugador de esta tablet, para decir "You win" o "You lose".
+  final Player local;
 
   /// Lo que dura la animación de entrada.
   static const entrance = Duration(milliseconds: 450);
@@ -50,7 +57,7 @@ class _ClashResultBannerState extends State<ClashResultBanner>
 
   @override
   Widget build(BuildContext context) {
-    final color = resultColor(widget.result);
+    final color = resultColor(widget.result, local: widget.local);
     final scale = Tween(
       begin: 0.6,
       end: 1.0,
@@ -74,7 +81,7 @@ class _ClashResultBannerState extends State<ClashResultBanner>
             ],
           ),
           child: Text(
-            describe(widget.result),
+            describe(widget.result, local: widget.local),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: color,
@@ -88,9 +95,11 @@ class _ClashResultBannerState extends State<ClashResultBanner>
   }
 }
 
-/// Color de [result]: el del ganador, o ámbar si hubo Tie.
-Color resultColor(ClashResult result) => switch (result) {
+/// Color de [result]: el del ganador, o ámbar si hubo Tie. [local] es el
+/// jugador de esta tablet.
+Color resultColor(ClashResult result, {Player local = humanPlayer}) =>
+    switch (result) {
   ClashWin(:final winner) =>
-    winner == ClashSide.first ? humanColor : systemColor,
+    winner == sideOf(local) ? humanColor : systemColor,
   ClashTie() => Colors.amberAccent,
 };

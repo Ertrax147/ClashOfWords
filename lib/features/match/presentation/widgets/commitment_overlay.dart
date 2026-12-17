@@ -19,7 +19,11 @@ class CommitmentOverlay extends StatefulWidget {
     required this.catalog,
     required this.onUse,
     required this.onDecline,
+    this.player = humanPlayer,
   });
+
+  /// Jugador que perdió el Clash y decide: el de esta tablet.
+  final Player player;
 
   /// Partida en la fase posterior al Clash.
   final GameMatch match;
@@ -51,13 +55,13 @@ class _CommitmentOverlayState extends State<CommitmentOverlay> {
           'Power ${stats.power})';
     }
 
-    return 'Your ${describe(humanPlayer)} lost against your '
-        "opponent's ${describe(systemPlayer)}.";
+    return 'Your ${describe(widget.player)} lost against your '
+        "opponent's ${describe(widget.player.opponent)}.";
   }
 
   @override
   Widget build(BuildContext context) {
-    final options = widget.match.activeOptions(humanPlayer);
+    final options = widget.match.activeOptions(widget.player);
     final canUse = options.isEmpty || _selected != null;
     return Material(
       color: Colors.black54,

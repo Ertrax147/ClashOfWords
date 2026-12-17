@@ -17,7 +17,10 @@ abstract interface class VersusTransport {
   Future<bool> ensurePermissions();
 
   /// Empieza a anunciarse con el nombre [name] y a buscar tablets cercanas.
-  Future<void> startSearching(String name);
+  ///
+  /// Una cosa puede fallar sin la otra: si se anuncia pero no busca, las
+  /// demás tablets la ven y la pueden desafiar, aunque ella no las vea.
+  Future<SearchStatus> startSearching(String name);
 
   /// Deja de anunciarse y de buscar. No corta una conexión ya hecha.
   Future<void> stopSearching();
@@ -33,6 +36,18 @@ abstract interface class VersusTransport {
 
   /// Corta todas las conexiones y deja de buscar.
   Future<void> disconnect();
+}
+
+/// Qué partes de la búsqueda funcionaron.
+final class SearchStatus {
+  /// Crea el resultado.
+  const SearchStatus({required this.advertising, required this.discovering});
+
+  /// Si esta tablet se anuncia: las demás la pueden ver.
+  final bool advertising;
+
+  /// Si esta tablet busca: ve a las demás.
+  final bool discovering;
 }
 
 /// Algo que pasó en la conexión.
@@ -87,6 +102,16 @@ final class ConnectionFailed extends TransportEvent {
 final class PeerDisconnected extends TransportEvent {
   /// Crea el evento.
   const PeerDisconnected(super.peerId);
+}
+
+/// Una línea del registro de la conexión, para ver en la tablet qué pasa
+/// (por ejemplo, qué respondió Nearby a cada paso).
+final class TransportLog extends TransportEvent {
+  /// Crea la línea.
+  const TransportLog(this.text) : super('');
+
+  /// Lo que pasó, en inglés.
+  final String text;
 }
 
 /// Llegó [message] de [peerId].

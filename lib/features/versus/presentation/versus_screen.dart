@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
@@ -12,6 +13,7 @@ import '../../match/presentation/match_screen.dart';
 import '../versus_providers.dart';
 import 'disconnect_overlay.dart';
 import 'trade_screen.dart';
+import 'versus_log.dart';
 import 'versus_state.dart';
 
 /// Pantalla del 1 vs 1 local (RF-16, CU-04): muestra el lobby, el desafío,
@@ -181,11 +183,18 @@ class _LobbyView extends ConsumerWidget {
     };
     return Scaffold(
       appBar: AppBar(title: const Text('1 vs 1 Local')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(padding: const EdgeInsets.all(16), child: body),
-        ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(padding: const EdgeInsets.all(16), child: body),
+              ),
+            ),
+          ),
+          const _ConnectionLog(),
+        ],
       ),
     );
   }
@@ -354,6 +363,74 @@ class _Notice extends StatelessWidget {
         const SizedBox(height: 20),
         Wrap(spacing: 12, runSpacing: 8, children: actions),
       ],
+    );
+  }
+}
+
+/// Registro de la conexión al pie del lobby, plegado por defecto, para ver
+/// en la tablet qué falla sin conectarla por USB. "Copy" lo copia para
+/// enviarlo por mensaje.
+class _ConnectionLog extends ConsumerWidget {
+  const _ConnectionLog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lines = ref.watch(versusLogProvider);
+    final last = lines.isEmpty ? 'No events yet' : lines.last;
+    return Material(
+      color: Colors.black54,
+      child: ExpansionTile(
+        dense: true,
+        leading: const Icon(Icons.terminal, size: 20),
+        title: const Text('Connection log'),
+        subtitle: Text(
+          last,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
+        ),
+        children: [
+          SizedBox(
+            height: 220,
+            child: ListView.builder(
+              reverse: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: lines.length,
+              itemBuilder: (context, index) => SelectableText(
+                lines[lines.length - 1 - index],
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () => ref.read(versusLogProvider.notifier).clear(),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Clear'),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: lines.join('\n')),
+                  );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Log copied.')),
+                  );
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

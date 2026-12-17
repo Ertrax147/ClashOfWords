@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:nearby_connections/nearby_connections.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -13,6 +14,9 @@ import '../domain/versus_transport.dart';
 /// Usa `P2P_POINT_TO_POINT`: una sola conexión, la de mayor ancho de banda y
 /// menor latencia que ofrece Nearby (RNF-02). Los mensajes viajan como
 /// payloads de bytes con el JSON en UTF-8.
+///
+/// Cada paso queda en el registro ([TransportLog]) con lo que respondió
+/// Nearby, para ver en la tablet qué falla sin conectarla por USB.
 class NearbyVersusTransport implements VersusTransport {
   /// Crea la conexión.
   NearbyVersusTransport({Nearby? nearby}) : _nearby = nearby ?? Nearby();
@@ -31,73 +35,99 @@ class NearbyVersusTransport implements VersusTransport {
   /// Tablets que esta tablet desafió y todavía no responden.
   final Set<String> _outgoing = {};
 
-  bool _searching = false;
-
   @override
   Stream<TransportEvent> get events => _events.stream;
 
   @override
   Future<bool> ensurePermissions() async {
-    final statuses = await [
-      Permission.location,
-      Permission.bluetoothScan,
-      Permission.bluetoothAdvertise,
-      Permission.bluetoothConnect,
-      Permission.nearbyWifiDevices,
-    ].request();
-    // En versiones de Android que no tienen un permiso, este se informa como
-    // concedido; solo cuenta un rechazo real. Si el servicio de ubicación o
-    // el Bluetooth están apagados, Nearby falla al anunciarse y el lobby lo
-    // explica.
-    return !statuses.values.any(
-      (status) => status.isDenied || status.isPermanentlyDenied,
-    );
+    final permissions = {
+      'Location': Permission.location,
+      'Bluetooth scan': Permission.bluetoothScan,
+      'Bluetooth advertise': Permission.bluetoothAdvertise,
+      'Bluetooth connect': Permission.bluetoothConnect,
+      'Nearby Wi-Fi devices': Permission.nearbyWifiDevices,
+    };
+    final statuses = await permissions.values.toList().request();
+    var ok = true;
+    for (final entry in permissions.entries) {
+      final status = statuses[entry.value];
+      _log('Permission ${entry.key}: ${status?.name ?? 'unknown'}');
+      // En versiones de Android que no tienen un permiso, este se informa
+      // como concedido; solo cuenta un rechazo real.
+      if (status == null || status.isDenied || status.isPermanentlyDenied) {
+        ok = false;
+      }
+    }
+    // Hasta Android 11, buscar tablets necesita la ubicación encendida. En
+    // versiones nuevas no siempre: solo se avisa.
+    final location = await Permission.location.serviceStatus;
+    _log('Location service: ${location.name}');
+    if (location == ServiceStatus.disabled) {
+      _log(
+        'Location is off: on Android 11 or older this tablet cannot look '
+        'for others until it is turned on.',
+      );
+    }
+    return ok;
   }
 
   @override
-  Future<void> startSearching(String name) async {
-    if (_searching) await stopSearching();
-    _searching = true;
-    await _nearby.startAdvertising(
-      name,
-      _strategy,
-      serviceId: serviceId,
-      onConnectionInitiated: _onInitiated,
-      onConnectionResult: _onResult,
-      onDisconnected: _onDisconnected,
+  Future<SearchStatus> startSearching(String name) async {
+    // Si quedó algo corriendo de antes, Nearby responde "already
+    // advertising/discovering": se detiene primero.
+    await _stopQuietly();
+    _log('Starting as "$name" (service $serviceId, P2P_POINT_TO_POINT)');
+    final advertising = await _attempt(
+      'Advertising',
+      () => _nearby.startAdvertising(
+        name,
+        _strategy,
+        serviceId: serviceId,
+        onConnectionInitiated: _onInitiated,
+        onConnectionResult: _onResult,
+        onDisconnected: _onDisconnected,
+      ),
     );
-    await _nearby.startDiscovery(
-      name,
-      _strategy,
-      serviceId: serviceId,
-      onEndpointFound: (String? id, String? peerName, String? _) {
-        if (id != null) _emit(PeerFound(id, peerName ?? ''));
-      },
-      onEndpointLost: (String? id) {
-        if (id != null) _emit(PeerLost(id));
-      },
+    final discovering = await _attempt(
+      'Discovery',
+      () => _nearby.startDiscovery(
+        name,
+        _strategy,
+        serviceId: serviceId,
+        onEndpointFound: (String? id, String? peerName, String? service) {
+          _log('Found ${peerName ?? '?'} ($id, service $service)');
+          if (id != null) _emit(PeerFound(id, peerName ?? ''));
+        },
+        onEndpointLost: (String? id) {
+          _log('Lost $id');
+          if (id != null) _emit(PeerLost(id));
+        },
+      ),
     );
+    return SearchStatus(advertising: advertising, discovering: discovering);
   }
 
   @override
-  Future<void> stopSearching() async {
-    _searching = false;
-    await _nearby.stopAdvertising();
-    await _nearby.stopDiscovery();
-  }
+  Future<void> stopSearching() => _stopQuietly();
 
   @override
   Future<void> challenge(String peerId, String name) async {
     _outgoing.add(peerId);
-    try {
-      await _nearby.requestConnection(
+    // Nearby recomienda dejar de buscar antes de pedir una conexión: buscar
+    // ocupa la radio y hace fallar la conexión. Si el desafío falla, el
+    // lobby vuelve a buscar.
+    await _quietly('Stop discovery', _nearby.stopDiscovery);
+    final requested = await _attempt(
+      'Challenge request to $peerId',
+      () => _nearby.requestConnection(
         name,
         peerId,
         onConnectionInitiated: _onInitiated,
         onConnectionResult: _onResult,
         onDisconnected: _onDisconnected,
-      );
-    } on Object {
+      ),
+    );
+    if (!requested) {
       _outgoing.remove(peerId);
       _emit(ConnectionFailed(peerId));
     }
@@ -108,7 +138,10 @@ class NearbyVersusTransport implements VersusTransport {
     if (accept) {
       await _accept(peerId);
     } else {
-      await _nearby.rejectConnection(peerId);
+      await _attempt(
+        'Reject $peerId',
+        () => _nearby.rejectConnection(peerId),
+      );
     }
   }
 
@@ -116,20 +149,30 @@ class NearbyVersusTransport implements VersusTransport {
   Future<void> send(String peerId, VersusMessage message) async {
     if (!_connected.contains(peerId)) return;
     final bytes = Uint8List.fromList(utf8.encode(message.encode()));
-    await _nearby.sendBytesPayload(peerId, bytes);
+    try {
+      await _nearby.sendBytesPayload(peerId, bytes);
+    } on Object catch (error) {
+      _log('Send ${message.type} failed: ${_describe(error)}');
+      rethrow;
+    }
   }
 
   @override
   Future<void> disconnect() async {
     _connected.clear();
     _outgoing.clear();
-    if (_searching) await stopSearching();
-    await _nearby.stopAllEndpoints();
+    await _stopQuietly();
+    await _quietly('Stop all endpoints', _nearby.stopAllEndpoints);
   }
 
   /// Nearby avisa de una conexión nueva a las dos tablets. Quien desafió la
   /// acepta enseguida; el desafiado decide ([answerChallenge]).
   void _onInitiated(String? id, ConnectionInfo info) {
+    _log(
+      'Connection initiated with ${info.endpointName} ($id): '
+      '${info.isIncomingConnection ? 'incoming' : 'outgoing'}, '
+      'token ${info.authenticationToken}',
+    );
     if (id == null) return;
     if (_outgoing.contains(id) || !info.isIncomingConnection) {
       unawaited(_accept(id));
@@ -139,42 +182,83 @@ class NearbyVersusTransport implements VersusTransport {
   }
 
   void _onResult(String? id, Status status) {
+    _log('Connection result with $id: ${status.name}');
     if (id == null) return;
     final wasOutgoing = _outgoing.remove(id);
     if (status == Status.CONNECTED) {
       _connected.add(id);
       _emit(PeerConnected(id));
-    } else {
+    } else if (wasOutgoing) {
       // Solo quien desafió se entera del rechazo; el desafiado ya lo sabe.
-      if (wasOutgoing) {
-        _emit(ConnectionFailed(id, rejected: status == Status.REJECTED));
-      }
+      _emit(ConnectionFailed(id, rejected: status == Status.REJECTED));
     }
   }
 
   void _onDisconnected(String? id) {
+    _log('Disconnected from $id');
     if (id == null) return;
     if (_connected.remove(id)) _emit(PeerDisconnected(id));
   }
 
-  Future<void> _accept(String id) => _nearby.acceptConnection(
-    id,
-    onPayLoadRecieved: (String? endpointId, Payload payload) {
-      final bytes = payload.bytes;
-      if (endpointId == null ||
-          payload.type != PayloadType.BYTES ||
-          bytes == null) {
-        return;
-      }
-      try {
-        final message = VersusMessage.decode(utf8.decode(bytes));
-        _emit(MessageReceived(endpointId, message));
-      } on Object {
-        // Un mensaje que no se entiende se ignora: el latido y el resumen de
-        // la partida detectan si algo se perdió.
-      }
-    },
-  );
+  Future<void> _accept(String id) async {
+    final accepted = await _attempt(
+      'Accept $id',
+      () => _nearby.acceptConnection(
+        id,
+        onPayLoadRecieved: (String? endpointId, Payload payload) {
+          final bytes = payload.bytes;
+          if (endpointId == null ||
+              payload.type != PayloadType.BYTES ||
+              bytes == null) {
+            return;
+          }
+          try {
+            final message = VersusMessage.decode(utf8.decode(bytes));
+            _emit(MessageReceived(endpointId, message));
+          } on Object catch (error) {
+            // Un mensaje que no se entiende se ignora: el latido y el
+            // resumen de la partida detectan si algo se perdió.
+            _log('Unreadable message: ${_describe(error)}');
+          }
+        },
+      ),
+    );
+    if (!accepted && _outgoing.remove(id)) _emit(ConnectionFailed(id));
+  }
+
+  /// Corre [action] de Nearby y registra si funcionó. Devuelve `false` si
+  /// Nearby respondió `false` o lanzó un error (por ejemplo, un permiso que
+  /// falta: el código viene en el mensaje).
+  Future<bool> _attempt(String what, Future<bool> Function() action) async {
+    try {
+      final ok = await action();
+      _log('$what: ${ok ? 'OK' : 'Nearby answered false'}');
+      return ok;
+    } on Object catch (error) {
+      _log('$what failed: ${_describe(error)}');
+      return false;
+    }
+  }
+
+  /// Corre [action] sin que un error la detenga, registrándolo.
+  Future<void> _quietly(String what, Future<void> Function() action) async {
+    try {
+      await action();
+    } on Object catch (error) {
+      _log('$what failed: ${_describe(error)}');
+    }
+  }
+
+  Future<void> _stopQuietly() async {
+    await _quietly('Stop advertising', _nearby.stopAdvertising);
+    await _quietly('Stop discovery', _nearby.stopDiscovery);
+  }
+
+  static String _describe(Object error) => error is PlatformException
+      ? '${error.code} ${error.message ?? ''}'.trim()
+      : '$error';
+
+  void _log(String text) => _emit(TransportLog(text));
 
   void _emit(TransportEvent event) {
     if (!_events.isClosed) _events.add(event);

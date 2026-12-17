@@ -50,13 +50,14 @@ class LoopbackVersusTransport implements VersusTransport {
   Future<bool> ensurePermissions() async => grantPermissions;
 
   @override
-  Future<void> startSearching(String name) async {
+  Future<SearchStatus> startSearching(String name) async {
     _name = name;
     _searching = true;
     if (_other._searching) {
       _emit(PeerFound(_other.id, _other._name!));
       _other._emit(PeerFound(id, name));
     }
+    return const SearchStatus(advertising: true, discovering: true);
   }
 
   @override

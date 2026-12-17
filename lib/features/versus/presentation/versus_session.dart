@@ -16,6 +16,7 @@ import '../domain/versus_action.dart';
 import '../domain/versus_message.dart';
 import '../domain/versus_transport.dart';
 import '../versus_providers.dart';
+import 'versus_log.dart';
 import 'versus_state.dart';
 
 /// Lleva el 1 vs 1 local en esta tablet: el lobby, el desafío, la
@@ -84,6 +85,9 @@ class VersusSession extends Notifier<VersusState> {
 
   MatchController get _match => ref.read(matchControllerProvider.notifier);
 
+  /// Agrega [text] al registro de la conexión que se ve en el lobby.
+  void _log(String text) => ref.read(versusLogProvider.notifier).add(text);
+
   // ---------------------------------------------------------------------
   // Lobby (CU-04, pasos 1 a 4)
   // ---------------------------------------------------------------------
@@ -94,9 +98,11 @@ class VersusSession extends Notifier<VersusState> {
       Student(:final username) => username,
       _ => 'Player',
     };
+    _log('Opening 1 vs 1 as "$_username"');
     _catalog = await ref.read(catalogProvider.future);
     _subscription ??= _transport.events.listen(_onEvent);
     if (!await _transport.ensurePermissions()) {
+      _log('Some permissions were denied: not searching.');
       state = const VersusState(
         stage: VersusStage.unavailable,
         message:
@@ -117,17 +123,41 @@ class VersusSession extends Notifier<VersusState> {
   Future<void> _search({String? message}) async {
     _challengeTimer?.cancel();
     state = VersusState(stage: VersusStage.searching, message: message);
+    final SearchStatus status;
     try {
-      await _transport.startSearching(PeerName(_username).toString());
-    } on Object {
+      status = await _transport.startSearching(PeerName(_username).toString());
+    } on Object catch (error) {
+      _log('Search failed: $error');
       state = const VersusState(
         stage: VersusStage.unavailable,
-        message:
-            'Could not search for tablets. Turn on Bluetooth, Wi-Fi and '
-            'Location, then try again.',
+        message: _turnOnRadios,
       );
+      return;
     }
+    if (state.stage != VersusStage.searching) return;
+    // Si solo una mitad funciona, el lobby sigue: con anunciarse basta para
+    // que otra tablet desafíe a esta, y con buscar, para desafiar.
+    final problem = switch ((status.advertising, status.discovering)) {
+      (true, true) => null,
+      (true, false) =>
+        'This tablet cannot look for others, but they can find and '
+            'challenge it. $_turnOnRadios',
+      (false, true) =>
+        'Other tablets cannot find this one, but you can challenge them. '
+            '$_turnOnRadios',
+      (false, false) => _turnOnRadios,
+    };
+    if (problem != null) _log(problem);
+    state = !status.advertising && !status.discovering
+        ? const VersusState(
+            stage: VersusStage.unavailable,
+            message: _turnOnRadios,
+          )
+        : state.copyWith(message: problem ?? message);
   }
+
+  static const _turnOnRadios =
+      'Turn on Bluetooth, Wi-Fi and Location, then try again.';
 
   /// Desafía a [peer] (CU-04, paso 2).
   Future<void> challenge(NearbyPeer peer) async {
@@ -137,8 +167,10 @@ class VersusSession extends Notifier<VersusState> {
       target: peer,
       clear: {'message'},
     );
+    _log('Challenging ${peer.username} (${peer.id})');
     _challengeTimer = Timer(challengeTimeout, () {
       if (state.stage == VersusStage.challenging) {
+        _log('No answer from ${peer.username} after 30 s');
         unawaited(_backToLobby('${peer.username} did not answer.'));
       }
     });
@@ -149,6 +181,7 @@ class VersusSession extends Notifier<VersusState> {
   Future<void> answer({required bool accept}) async {
     final incoming = state.incoming;
     if (state.stage != VersusStage.challenged || incoming == null) return;
+    _log('${accept ? 'Accepting' : 'Rejecting'} ${incoming.username}');
     await _transport.answerChallenge(incoming.id, accept: accept);
     if (!accept) {
       state = state.copyWith(
@@ -336,6 +369,8 @@ class VersusSession extends Notifier<VersusState> {
 
   void _onEvent(TransportEvent event) {
     switch (event) {
+      case TransportLog(:final text):
+        _log(text);
       case PeerFound(:final peerId, :final name):
         _onPeerFound(peerId, PeerName.parse(name));
       case PeerLost(:final peerId):
@@ -392,11 +427,21 @@ class VersusSession extends Notifier<VersusState> {
       unawaited(_transport.answerChallenge(peerId, accept: true));
       return;
     }
-    if (state.stage != VersusStage.searching) {
+    // Se aceptan desafíos aunque esta tablet no haya podido buscar: basta
+    // con que se anuncie para que la otra la vea.
+    final free =
+        state.stage == VersusStage.searching ||
+        state.stage == VersusStage.unavailable;
+    if (!free) {
       // Ya está desafiando o jugando: el otro desafío se rechaza.
+      _log(
+        'Auto-rejected ${name.username}: this tablet is busy '
+        '(${state.stage.name})',
+      );
       unawaited(_transport.answerChallenge(peerId, accept: false));
       return;
     }
+    _log('${name.username} challenges this tablet');
     state = state.copyWith(
       stage: VersusStage.challenged,
       incoming: NearbyPeer(peerId, name.username),
@@ -423,9 +468,11 @@ class VersusSession extends Notifier<VersusState> {
     if (role == null || peer == null) {
       // Una conexión que nadie espera (por ejemplo, un desafío que respondió
       // tarde) se corta.
+      _log('Unexpected connection with $peerId in ${state.stage.name}: closed');
       unawaited(_transport.disconnect());
       return;
     }
+    _log('Connected with ${peer.username} as ${role.name}');
     _challengeTimer?.cancel();
     unawaited(_transport.stopSearching());
     state = VersusState(
@@ -438,22 +485,27 @@ class VersusSession extends Notifier<VersusState> {
 
   void _onConnectionFailed(String peerId, {required bool rejected}) {
     if (state.stage == VersusStage.paused && _isHost) {
-      // Al reconectarse, el host reintenta mientras dure la pausa.
+      // Al reconectarse, el host reintenta mientras dure la pausa: vuelve a
+      // buscar, y al encontrar al rival lo desafía de nuevo.
+      _log('Reconnection attempt failed: searching again');
       Timer(const Duration(seconds: 2), () {
-        final target = state.target;
-        if (state.stage == VersusStage.paused && target != null) {
-          unawaited(
-            _transport.challenge(target.id, PeerName(_username).toString()),
-          );
+        if (state.stage == VersusStage.paused) {
+          unawaited(_transport.startSearching(PeerName(_username).toString()));
         }
       });
       return;
     }
     if (state.stage != VersusStage.challenging ||
         state.target?.id != peerId) {
+      _log('Connection with $peerId failed in ${state.stage.name}: ignored');
       return;
     }
     final name = state.target!.username;
+    _log(
+      rejected
+          ? '$name rejected the challenge (or Nearby reported REJECTED)'
+          : 'Connection with $name failed',
+    );
     unawaited(
       _backToLobby(
         rejected
@@ -465,6 +517,7 @@ class VersusSession extends Notifier<VersusState> {
 
   void _onDisconnected(String peerId) {
     if (peerId != state.rival?.id) return;
+    _log('Connection with the rival lost in ${state.stage.name}');
     switch (state.stage) {
       case VersusStage.deckSelection:
         unawaited(_backToLobby('The connection was lost. Try again.'));
@@ -535,8 +588,6 @@ class VersusSession extends Notifier<VersusState> {
           return;
         }
         unawaited(_endConnection(reason));
-      default:
-        break;
     }
   }
 
@@ -770,6 +821,7 @@ class VersusSession extends Notifier<VersusState> {
 
   /// Corta la conexión y muestra [reason].
   Future<void> _endConnection(String reason) async {
+    _log('Ended: $reason');
     _challengeTimer?.cancel();
     _heartbeat?.cancel();
     _pauseTimer?.cancel();

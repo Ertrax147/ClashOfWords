@@ -1438,33 +1438,36 @@ class _SummaryGrid extends StatelessWidget {
               minHeight: max(0.0, constraints.maxHeight - 16),
             ),
             child: Center(
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              for (var i = 0; i < ids.length; i++)
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: Duration(milliseconds: 380 + 90 * i),
-                  curve: Curves.easeOutBack,
-                  builder: (context, v, child) => Opacity(
-                    opacity: v.clamp(0.0, 1.0),
-                    child: Transform.scale(scale: 0.6 + 0.4 * v, child: child),
-                  ),
-                  child: SizedBox(
-                    key: ValueKey('pack-card-$i'),
-                    child: FlipRevealCard(
-                      animation: const AlwaysStoppedAnimation<double>(1),
-                      card: catalog.byId(ids[i])!.card,
-                      catalog: catalog,
-                      height: cardHeight,
-                      showLabel: showLabel,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  for (var i = 0; i < ids.length; i++)
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: Duration(milliseconds: 380 + 90 * i),
+                      curve: Curves.easeOutBack,
+                      builder: (context, v, child) => Opacity(
+                        opacity: v.clamp(0.0, 1.0),
+                        child: Transform.scale(
+                          scale: 0.6 + 0.4 * v,
+                          child: child,
+                        ),
+                      ),
+                      child: SizedBox(
+                        key: ValueKey('pack-card-$i'),
+                        child: FlipRevealCard(
+                          animation: const AlwaysStoppedAnimation<double>(1),
+                          card: catalog.byId(ids[i])!.card,
+                          catalog: catalog,
+                          height: cardHeight,
+                          showLabel: showLabel,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-            ],
-          ),
+                ],
+              ),
             ),
           ),
         );

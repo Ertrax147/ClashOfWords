@@ -113,17 +113,17 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
       ),
       body: SafeArea(
         child: switch ((catalogState, decksState)) {
-        (AsyncData(value: final catalog), AsyncData(value: final decks)) =>
-          _buildSetup(catalog, decks, compact),
-        (AsyncError(:final error), _) ||
-        (_, AsyncError(:final error)) => Center(
-          child: Text(
-            'Could not load the demo: $error',
-            style: const TextStyle(color: Colors.redAccent),
+          (AsyncData(value: final catalog), AsyncData(value: final decks)) =>
+            _buildSetup(catalog, decks, compact),
+          (AsyncError(:final error), _) ||
+          (_, AsyncError(:final error)) => Center(
+            child: Text(
+              'Could not load the demo: $error',
+              style: const TextStyle(color: Colors.redAccent),
+            ),
           ),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+          _ => const Center(child: CircularProgressIndicator()),
+        },
       ),
     );
   }

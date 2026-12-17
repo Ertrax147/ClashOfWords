@@ -7,7 +7,11 @@ import 'package:flutter/widgets.dart';
 /// Si todo cabe, se ve igual que una fila normal, sin desvanecido.
 class FadingHorizontalScroll extends StatefulWidget {
   /// Crea la fila con su [child], normalmente un `Row`.
-  const FadingHorizontalScroll({super.key, required this.child, this.fade = 32});
+  const FadingHorizontalScroll({
+    super.key,
+    required this.child,
+    this.fade = 32,
+  });
 
   /// Contenido que se desplaza.
   final Widget child;

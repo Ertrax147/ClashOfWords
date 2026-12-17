@@ -155,7 +155,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         Text(
           'Vocabulary Booster Pack',
           textAlign: TextAlign.center,
-          style: phone ? theme.textTheme.titleMedium : theme.textTheme.titleLarge,
+          style: phone
+              ? theme.textTheme.titleMedium
+              : theme.textTheme.titleLarge,
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(

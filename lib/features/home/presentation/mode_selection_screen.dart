@@ -29,40 +29,40 @@ class ModeSelectionScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Choose mode')),
       body: SafeArea(
         child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: catalog.when(
-            loading: () => const CircularProgressIndicator(),
-            error: (error, _) => Text(
-              'Could not load the cards: $error',
-              style: const TextStyle(color: Colors.redAccent),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: catalog.when(
+              loading: () => const CircularProgressIndicator(),
+              error: (error, _) => Text(
+                'Could not load the cards: $error',
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+              data: (catalog) {
+                // Solo se juega con el mazo activo si cumple las reglas.
+                final playable =
+                    active != null && active.issuesIn(catalog).isEmpty
+                    ? active
+                    : null;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      playable == null
+                          ? 'No active deck: you will play with a random '
+                                'deck. Save one in the Deck Builder.'
+                          : 'Active deck: ${playable.name} '
+                                '(${playable.cardCount} cards, '
+                                '${playable.initialEffectIn(catalog)!.name})',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildButtons(context, ref, catalog, playable),
+                  ],
+                );
+              },
             ),
-            data: (catalog) {
-              // Solo se juega con el mazo activo si cumple las reglas.
-              final playable =
-                  active != null && active.issuesIn(catalog).isEmpty
-                  ? active
-                  : null;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    playable == null
-                        ? 'No active deck: you will play with a random '
-                              'deck. Save one in the Deck Builder.'
-                        : 'Active deck: ${playable.name} '
-                              '(${playable.cardCount} cards, '
-                              '${playable.initialEffectIn(catalog)!.name})',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildButtons(context, ref, catalog, playable),
-                ],
-              );
-            },
           ),
-        ),
         ),
       ),
     );

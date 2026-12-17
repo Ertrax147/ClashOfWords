@@ -272,7 +272,7 @@ class _Front extends StatelessWidget {
                             Color(0xFF5ED3FF),
                             Color(0xFFA85EFF),
                           ])
-                            c.withValues(alpha: 0.14),
+                            c.withValues(alpha: 0.24),
                         ],
                       ),
                     ),

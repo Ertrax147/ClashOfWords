@@ -10,7 +10,6 @@ import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/rarity_colors.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
-import '../../../core/widgets/filter_dropdown.dart';
 import '../../../core/widgets/game_ui.dart' show gold;
 import '../../../core/widgets/game_widgets.dart';
 import '../../catalog/catalog_providers.dart';
@@ -170,16 +169,6 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           onSelected: (_) =>
               setState(() => _type = _type == type ? null : type),
         ),
-      FilterDropdown<CardClass?>(
-        value: _class,
-        hint: 'Class',
-        items: [
-          const DropdownMenuItem(child: Text('Any Class')),
-          for (final cardClass in classes)
-            DropdownMenuItem(value: cardClass, child: Text(cardClass.name)),
-        ],
-        onChanged: (value) => setState(() => _class = value),
-      ),
     ];
 
     final rarityChips = <Widget>[
@@ -232,6 +221,41 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             0,
           ),
           child: _AlbumProgress(owned: ownedCount, total: all.length),
+        ),
+        // Avance por Class: tocar una la filtra.
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? AppSpacing.sm : AppSpacing.lg,
+            AppSpacing.sm,
+            compact ? AppSpacing.sm : AppSpacing.lg,
+            0,
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cardClass in classes)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: _ClassProgress(
+                      label: _capitalized(cardClass.name),
+                      owned: all
+                          .where(
+                            (c) =>
+                                _hasClass(c, cardClass) &&
+                                collection.copiesOf(c.id) > 0,
+                          )
+                          .length,
+                      total: all.where((c) => _hasClass(c, cardClass)).length,
+                      selected: _class == cardClass,
+                      onTap: () => setState(
+                        () => _class = _class == cardClass ? null : cardClass,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
         Padding(
           padding: EdgeInsets.symmetric(
@@ -331,6 +355,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                     builder: (context, constraints) => copies == 0
                         ? _MissingSlot(
                             number: number,
+                            card: card,
+                            catalog: catalog,
                             rarity: _rarityOf(card),
                             height: constraints.maxHeight,
                           )
@@ -353,6 +379,107 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
     );
     return CustomScrollView(slivers: slivers);
+  }
+}
+
+/// Avance de una Class: su nombre, una barra chica y cuántas se tienen.
+class _ClassProgress extends StatelessWidget {
+  const _ClassProgress({
+    required this.label,
+    required this.owned,
+    required this.total,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int owned;
+  final int total;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fraction = total == 0 ? 0.0 : owned / total;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label, $owned of $total collected',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.quick),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.accent.withValues(alpha: 0.3)
+                : AppColors.panel,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: selected ? gold : AppColors.panelBorder,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '$owned/$total',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.lavender,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: SizedBox(
+                    width: 96,
+                    height: 5,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const ColoredBox(color: AppColors.input),
+                        FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: fraction,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppColors.primaryStart,
+                                  AppColors.primaryEnd,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -445,18 +572,31 @@ class _AlbumProgress extends StatelessWidget {
   }
 }
 
-/// Lugar de una carta que el estudiante todavía no tiene: una silueta gris
-/// con un "?", el número que ocupa en el álbum y el color de su Rarity.
+/// Lugar de una carta que el estudiante todavía no tiene: la silueta oscura
+/// de su arte, con el borde del color de su Rarity y el número que ocupa en
+/// el álbum. No revela la carta.
 class _MissingSlot extends StatelessWidget {
   const _MissingSlot({
     required this.number,
+    required this.card,
+    required this.catalog,
     required this.rarity,
     required this.height,
   });
 
   final int number;
+  final GameCard card;
+  final CardCatalog catalog;
   final Rarity? rarity;
   final double height;
+
+  /// Oscurece la imagen hasta dejar solo una silueta apenas insinuada.
+  static const _silhouette = ColorFilter.matrix(<double>[
+    0.10, 0.10, 0.10, 0, -10, //
+    0.10, 0.10, 0.10, 0, -10, //
+    0.12, 0.12, 0.12, 0, -6, //
+    0, 0, 0, 1, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -472,46 +612,59 @@ class _MissingSlot extends StatelessWidget {
           width: height * cardAspectRatio,
           decoration: BoxDecoration(
             borderRadius: radius,
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF2B2838), Color(0xFF1B1926)],
-            ),
-            border: Border.all(color: const Color(0xFF3B374D), width: 2),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Text(
-                '?',
-                style: theme.textTheme.displayMedium?.copyWith(
-                  color: const Color(0xFF4B4660),
-                  fontWeight: FontWeight.w700,
-                  fontSize: height * 0.34,
-                ),
-              ),
-              Positioned(
-                left: AppSpacing.sm,
-                top: AppSpacing.sm,
-                child: Text(
-                  '#$number',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: const Color(0xFF6B6682),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: AppSpacing.sm,
-                child: Container(
-                  width: 28,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tint.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+            color: const Color(0xFF14111F),
+            border: Border.all(color: tint.withValues(alpha: 0.75), width: 2),
+            boxShadow: [
+              BoxShadow(color: tint.withValues(alpha: 0.18), blurRadius: 10),
             ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColorFiltered(
+                  colorFilter: _silhouette,
+                  child: Image.asset(
+                    catalog.imageOf(card),
+                    fit: BoxFit.cover,
+                    cacheHeight: (height * 1.5).round(),
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+                // Oscurecido de arriba a abajo para que se lea el número.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.35),
+                        Colors.transparent,
+                        tint.withValues(alpha: 0.12),
+                      ],
+                    ),
+                  ),
+                ),
+                Center(
+                  child: Icon(
+                    Icons.lock_outline,
+                    color: tint.withValues(alpha: 0.55),
+                    size: height * 0.2,
+                  ),
+                ),
+                Positioned(
+                  left: AppSpacing.sm,
+                  top: AppSpacing.sm,
+                  child: Text(
+                    '#$number',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

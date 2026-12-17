@@ -77,6 +77,8 @@ final class VersusState {
     this.rivalDeck,
     this.pauseSecondsLeft,
     this.stageBeforePause,
+    this.notice,
+    this.noticeId = 0,
   });
 
   /// Parte del 1 vs 1 en que está.
@@ -112,6 +114,13 @@ final class VersusState {
   /// Etapa a la que se vuelve cuando la conexión se recupera.
   final VersusStage? stageBeforePause;
 
+  /// Aviso corto para mostrar una vez durante la partida, por ejemplo por
+  /// qué el host no aceptó una jugada.
+  final String? notice;
+
+  /// Cambia con cada [notice] nuevo, para mostrarlo aunque se repita.
+  final int noticeId;
+
   /// Copia el estado con los cambios dados. [clear] borra los campos que
   /// nombra (`target`, `incoming`, `message`, `pause`).
   VersusState copyWith({
@@ -126,6 +135,7 @@ final class VersusState {
     DeckOffer? rivalDeck,
     int? pauseSecondsLeft,
     VersusStage? stageBeforePause,
+    String? notice,
     Set<String> clear = const {},
   }) => VersusState(
     stage: stage ?? this.stage,
@@ -143,5 +153,7 @@ final class VersusState {
     stageBeforePause: clear.contains('pause')
         ? null
         : stageBeforePause ?? this.stageBeforePause,
+    notice: notice ?? this.notice,
+    noticeId: notice == null ? noticeId : noticeId + 1,
   );
 }

@@ -32,7 +32,16 @@ import 'widgets/zone_keys.dart';
 class MatchScreen extends ConsumerWidget {
   /// Crea la pantalla. La partida ya debe estar empezada en
   /// [matchControllerProvider].
-  const MatchScreen({super.key});
+  ///
+  /// En 1 vs 1, [onContinue] lleva al intercambio cuando la partida termina
+  /// y [overlay] se dibuja encima de todo (el aviso de desconexión, RF-18).
+  const MatchScreen({super.key, this.onContinue, this.overlay});
+
+  /// Qué hacer al terminar una partida 1 vs 1, o `null` contra el sistema.
+  final VoidCallback? onContinue;
+
+  /// Capa encima de la partida, o `null`.
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,7 +79,11 @@ class MatchScreen extends ConsumerWidget {
                         ),
                         SizedBox(
                           width: panelWidth,
-                          child: _SidePanel(view: view, cardHeight: cardHeight),
+                          child: _SidePanel(
+                            view: view,
+                            cardHeight: cardHeight,
+                            onContinue: onContinue,
+                          ),
                         ),
                       ],
                     );
@@ -118,6 +131,7 @@ class MatchScreen extends ConsumerWidget {
                       .declineCommitment,
                 ),
               ),
+            if (overlay case final overlay?) Positioned.fill(child: overlay),
           ],
         ),
       ),
@@ -647,10 +661,17 @@ class _TiedPile extends StatelessWidget {
 /// según el registro: cerrado, se lo lleva la Hand, que crece; abierto, lo
 /// ocupa el registro y la Hand vuelve a su tamaño normal.
 class _SidePanel extends ConsumerStatefulWidget {
-  const _SidePanel({required this.view, required this.cardHeight});
+  const _SidePanel({
+    required this.view,
+    required this.cardHeight,
+    this.onContinue,
+  });
 
   final MatchViewState view;
   final double cardHeight;
+
+  /// En 1 vs 1, lleva al intercambio al terminar la partida.
+  final VoidCallback? onContinue;
 
   @override
   ConsumerState<_SidePanel> createState() => _SidePanelState();
@@ -672,11 +693,38 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     // registro tengan espacio.
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
 
+    final rival = view.rivalName ?? 'Your opponent';
+    final localReady = view.ready.contains(view.localPlayer);
+    final rivalReady = view.ready.contains(view.rivalPlayer);
     final (
       String hint,
       String label,
       VoidCallback? onPressed,
     ) = switch (match.phase) {
+      // En 1 vs 1 cada uno avisa que terminó de jugar cartas; el Clash se
+      // resuelve cuando los dos están listos (RF-17).
+      MatchPhase.play when view.isVersus && localReady => (
+        'Waiting for $rival to be ready…',
+        'Waiting…',
+        null,
+      ),
+      MatchPhase.play when view.isVersus => (
+        rivalReady
+            ? '$rival is ready. Play cards from your hand, then press Ready.'
+            : 'Play cards from your hand, then press Ready.',
+        'Ready',
+        controller.clash,
+      ),
+      MatchPhase.afterClash when view.isVersus && !view.awaitingCommitment => (
+        '$rival lost the Clash and decides if they use Commitment.',
+        'Waiting…',
+        null,
+      ),
+      MatchPhase.finished when view.isVersus => (
+        _finalText(match),
+        'Continue',
+        widget.onContinue,
+      ),
       MatchPhase.reveal => (
         'Reveal the next Creatures.',
         'Reveal',
@@ -748,7 +796,7 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
             SizedBox(height: compact ? 4 : 6),
             _AbilityButton(view: view, compact: compact),
           ],
-          if (match.phase == MatchPhase.finished)
+          if (match.phase == MatchPhase.finished && !view.isVersus)
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Back to menu'),

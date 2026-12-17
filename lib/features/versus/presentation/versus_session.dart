@@ -10,16 +10,22 @@ import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../history/domain/match_record.dart';
 import '../../match/presentation/match_controller.dart';
+import '../domain/match_fingerprint.dart';
+import '../domain/versus_action.dart';
 import '../domain/versus_message.dart';
 import '../domain/versus_transport.dart';
 import '../versus_providers.dart';
 import 'versus_state.dart';
 
 /// Lleva el 1 vs 1 local en esta tablet: el lobby, el desafío, la
-/// confirmación de mazos y el inicio de la partida en las dos tablets
-/// (RF-16, CU-04).
+/// confirmación de mazos, el inicio de la partida en las dos tablets y su
+/// sincronización (RF-16, RF-17, CU-04).
 ///
-/// El que desafía es el host y corre el motor; el desafiado es el cliente.
+/// El que desafía es el host y corre el motor como autoridad: valida cada
+/// jugada, la aplica y la reenvía numerada con un resumen de la partida. El
+/// desafiado es el cliente: propone sus jugadas y aplica, en orden, las que
+/// el host le reenvía. Si su resumen no coincide, las tablets se
+/// desincronizaron y la partida se cancela.
 class VersusSession extends Notifier<VersusState> {
   /// Tiempo que se espera la respuesta a un desafío (CU-04, 3a).
   static const challengeTimeout = Duration(seconds: 30);
@@ -35,6 +41,16 @@ class VersusSession extends Notifier<VersusState> {
   String _username = 'Player';
 
   CardCatalog? _catalog;
+
+  /// En el host, el número de la última jugada aplicada; en el cliente, el
+  /// de la última que aplicó.
+  int _seq = 0;
+
+  /// Id de la partida en curso.
+  String? _matchId;
+
+  /// Jugadas que aplicó el host, para reenviarlas al reconectarse (RF-18).
+  final List<AppliedMessage> _applied = [];
 
   @override
   VersusState build() {
@@ -175,6 +191,9 @@ class VersusSession extends Notifier<VersusState> {
       return;
     }
     final local = state.role == VersusRole.host ? Player.one : Player.two;
+    _seq = 0;
+    _applied.clear();
+    _matchId = start.matchId;
     _match.startVersus(
       catalog,
       playerOne: one,
@@ -183,6 +202,7 @@ class VersusSession extends Notifier<VersusState> {
       local: local,
       matchId: start.matchId,
       rivalName: state.rival?.username ?? 'Opponent',
+      onLocalAction: _onLocalAction,
     );
     state = state.copyWith(stage: VersusStage.playing, clear: {'message'});
   }
@@ -203,6 +223,85 @@ class VersusSession extends Notifier<VersusState> {
     return issues.isEmpty
         ? PlayerDeck(cards: cards, initialEffect: initial)
         : null;
+  }
+
+  // ---------------------------------------------------------------------
+  // Sincronización de la partida (RF-17)
+  // ---------------------------------------------------------------------
+
+  bool get _isHost => state.role == VersusRole.host;
+
+  /// Jugada que hizo el estudiante en esta tablet. El controlador ya
+  /// comprobó que se puede hacer.
+  String? _onLocalAction(VersusAction action) {
+    if (state.stage != VersusStage.playing) return 'The match is paused.';
+    if (_isHost) return _hostApply(action);
+    unawaited(_send(IntentMessage(action)));
+    return null;
+  }
+
+  /// El host aplica [action] y la reenvía al cliente. Si con ella los dos
+  /// quedan listos, resuelve el Clash.
+  String? _hostApply(VersusAction action) {
+    final error = _match.applyVersusAction(action);
+    if (error != null) return error;
+    final match = ref.read(matchControllerProvider)!.match;
+    final applied = AppliedMessage(
+      seq: ++_seq,
+      action: action,
+      fingerprint: matchFingerprint(match),
+    );
+    _applied.add(applied);
+    unawaited(_send(applied));
+    final view = ref.read(matchControllerProvider)!;
+    if (action is ReadyAction && view.ready.containsAll(Player.values)) {
+      _hostApply(const ClashAction(Player.one));
+    }
+    return null;
+  }
+
+  /// El host recibe una jugada propuesta por el cliente.
+  void _onIntent(VersusAction action) {
+    if (!_isHost || state.stage != VersusStage.playing) return;
+    if (action.actor != Player.two || action is ClashAction) {
+      unawaited(_send(const RejectedMessage('That move is not yours.')));
+      return;
+    }
+    final error = _hostApply(action);
+    // Si los dos piden revelar a la vez, el segundo pedido sobra: no se
+    // avisa.
+    if (error != null && action is! RevealAction) {
+      unawaited(_send(RejectedMessage(error)));
+    }
+  }
+
+  /// El cliente aplica la jugada que el host aplicó.
+  void _onApplied(AppliedMessage applied) {
+    if (_isHost) return;
+    if (applied.seq <= _seq) return;
+    if (applied.seq != _seq + 1) {
+      // Faltan jugadas: se piden desde la última que se aplicó.
+      unawaited(_send(ResumeMessage(matchId: _matchId ?? '', lastSeq: _seq)));
+      return;
+    }
+    final error = _match.applyVersusAction(applied.action);
+    _seq = applied.seq;
+    final match = ref.read(matchControllerProvider)?.match;
+    if (error != null ||
+        match == null ||
+        matchFingerprint(match) != applied.fingerprint) {
+      unawaited(
+        _cancel('The tablets got out of sync. The match was cancelled.'),
+      );
+    }
+  }
+
+  /// El host reenvía las jugadas posteriores a [lastSeq].
+  void _onResume(ResumeMessage resume) {
+    if (!_isHost || resume.matchId != _matchId) return;
+    for (final applied in _applied) {
+      if (applied.seq > resume.lastSeq) unawaited(_send(applied));
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -342,6 +441,14 @@ class VersusSession extends Notifier<VersusState> {
             state.stage == VersusStage.deckSelection) {
           _beginMatch(message);
         }
+      case IntentMessage(:final action):
+        _onIntent(action);
+      case AppliedMessage():
+        _onApplied(message);
+      case RejectedMessage(:final reason):
+        if (reason.isNotEmpty) state = state.copyWith(notice: reason);
+      case ResumeMessage():
+        _onResume(message);
       case CancelMessage(:final reason):
         unawaited(_endConnection(reason));
       default:

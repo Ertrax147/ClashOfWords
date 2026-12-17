@@ -33,6 +33,14 @@ class _VersusScreenState extends ConsumerState<VersusScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Lo que el host no aceptó se explica con un aviso corto.
+    ref.listen(versusSessionProvider.select((s) => s.noticeId), (_, _) {
+      final notice = ref.read(versusSessionProvider).notice;
+      if (notice == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(notice)));
+    });
     final session = ref.watch(versusSessionProvider);
     final inMatch = switch (session.stage) {
       VersusStage.playing || VersusStage.paused || VersusStage.trade => true,
@@ -51,7 +59,12 @@ class _VersusScreenState extends ConsumerState<VersusScreen> {
     );
   }
 
-  Widget _matchStage(VersusState session) => const MatchScreen();
+  Widget _matchStage(VersusState session) => MatchScreen(
+    onContinue: () async {
+      await ref.read(versusSessionProvider.notifier).leave();
+      if (mounted) Navigator.of(context).pop();
+    },
+  );
 }
 
 /// Pregunta si el estudiante quiere salir de la partida en curso.

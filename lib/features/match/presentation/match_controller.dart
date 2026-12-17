@@ -5,6 +5,7 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../catalog/domain/card_catalog.dart';
 import '../../history/domain/match_record.dart';
+import '../../versus/domain/versus_action.dart';
 import '../../history/history_providers.dart';
 import 'ability_text.dart';
 import 'match_zones.dart';
@@ -82,6 +83,7 @@ class MatchViewState {
     required this.difficulty,
     this.localPlayer = humanPlayer,
     this.rivalName,
+    this.ready = const {},
     this.lastResult,
     this.events = const [],
     this.moves,
@@ -102,6 +104,10 @@ class MatchViewState {
 
   /// Si la partida es 1 vs 1 local contra otra tablet.
   bool get isVersus => rivalName != null;
+
+  /// En 1 vs 1, los jugadores que ya terminaron de jugar cartas en este
+  /// Clash. El host resuelve el Clash cuando están los dos.
+  final Set<Player> ready;
 
   /// Nivel con el que se empezó la partida, para conservarlo al reiniciar
   /// desde "Play again" (RF-15).
@@ -196,6 +202,7 @@ class MatchViewState {
     List<MatchEvent>? events,
     MoveBatch? moves,
     bool clearMoves = false,
+    Set<Player>? ready,
   }) {
     final newEvents = events ?? this.events;
     final newMoves = clearMoves ? null : (moves ?? this.moves);
@@ -208,6 +215,7 @@ class MatchViewState {
       difficulty: difficulty,
       localPlayer: localPlayer,
       rivalName: rivalName,
+      ready: ready ?? this.ready,
       lastResult: lastResult ?? this.lastResult,
       events: newEvents,
       moves: newMoves,
@@ -267,6 +275,12 @@ class MatchController extends Notifier<MatchViewState?> {
   /// se guarda.
   bool _recordHistory = true;
 
+  /// En 1 vs 1, recibe las jugadas de esta tablet en vez de aplicarlas: la
+  /// sesión las valida en el host o las propone desde el cliente, y las
+  /// aplica con [applyVersusAction] (RF-17). Devuelve un mensaje en inglés
+  /// si no se puede jugar. Es `null` contra el sistema.
+  String? Function(VersusAction action)? _versusSink;
+
   /// Jugador de esta tablet en la partida en curso.
   Player get _local => state?.localPlayer ?? humanPlayer;
 
@@ -300,6 +314,7 @@ class MatchController extends Notifier<MatchViewState?> {
     bool recordHistory = true,
   }) {
     final Random matchRandom = random ?? ref.read(matchRandomProvider);
+    _versusSink = null;
     _opponent = switch (difficulty) {
       OpponentDifficulty.easy => const EasyOpponent(systemPlayer),
       OpponentDifficulty.normal => const NormalOpponent(systemPlayer),
@@ -347,7 +362,9 @@ class MatchController extends Notifier<MatchViewState?> {
     required Player local,
     required String matchId,
     required String rivalName,
+    required String? Function(VersusAction action) onLocalAction,
   }) {
+    _versusSink = onLocalAction;
     final match = GameMatch(
       playerOne: playerOne,
       playerTwo: playerTwo,
@@ -383,7 +400,91 @@ class MatchController extends Notifier<MatchViewState?> {
       _recorded = true;
       state = null;
     }
+    _versusSink = null;
   }
+
+  /// Si [action] se puede aplicar ahora, sin aplicarla: `null` si se puede
+  /// o un mensaje en inglés si no (RF-17).
+  String? checkVersusAction(VersusAction action) {
+    final current = state;
+    if (current == null) return 'No match started.';
+    final match = current.match;
+    final actor = action.actor;
+    switch (action) {
+      case RevealAction():
+        return match.phase == MatchPhase.reveal
+            ? null
+            : explain(InvalidPlayReason.wrongPhase);
+      case PlayCardAction(:final cardId):
+        final card = findMatchCard(match, cardId);
+        return switch (card) {
+          MatchCard<Item>() => _explainOrNull(match.checkEquipItem(actor, card)),
+          MatchCard<Effect>() => _explainOrNull(
+            match.checkPlayEffect(actor, card),
+          ),
+          _ => 'This card cannot be played.',
+        };
+      case UseInitialEffectAction(:final choice):
+        final resolved = choice.resolve(match);
+        if (resolved == null) return explain(InvalidPlayReason.invalidChoice);
+        return _explainOrNull(match.checkUseInitialEffect(actor, resolved));
+      case ReadyAction():
+        if (match.phase != MatchPhase.play) {
+          return explain(InvalidPlayReason.wrongPhase);
+        }
+        return current.ready.contains(actor)
+            ? 'You are already waiting for your opponent.'
+            : null;
+      case ClashAction():
+        return match.phase == MatchPhase.play &&
+                current.ready.containsAll(Player.values)
+            ? null
+            : 'Both players must be ready.';
+      case DeclineCommitmentAction():
+        return match.phase == MatchPhase.afterClash &&
+                match.awaitingCommitment == actor
+            ? null
+            : 'There is no Commitment to decide.';
+    }
+  }
+
+  /// Aplica [action] en la partida 1 vs 1: la de esta tablet que el host
+  /// aceptó, o la del rival (RF-17). Devuelve un mensaje en inglés si no se
+  /// pudo aplicar; en ese caso la partida no cambia.
+  ///
+  /// Jugar una carta o una activa deja a los dos jugadores sin "Ready", para
+  /// que cada uno vea la jugada antes de ir al Clash.
+  String? applyVersusAction(VersusAction action) {
+    final reason = checkVersusAction(action);
+    if (reason != null) return reason;
+    final match = state!.match;
+    final actor = action.actor;
+    switch (action) {
+      case RevealAction():
+        _applyReveal(playSystemTurn: false);
+      case PlayCardAction(:final cardId):
+        final error = _applyPlayCard(actor, findMatchCard(match, cardId)!);
+        if (error != null) return error;
+      case UseInitialEffectAction(:final choice):
+        final error = _applyUseInitialEffect(actor, choice.resolve(match)!);
+        if (error != null) return error;
+      case ReadyAction():
+        state = state!.copyWith(ready: {...state!.ready, actor});
+        return null;
+      case ClashAction():
+        state = state!.copyWith(ready: const {});
+        _applyClash(systemDecides: false);
+        return null;
+      case DeclineCommitmentAction():
+        _applyDeclineCommitment(actor);
+        return null;
+    }
+    if (state!.ready.isNotEmpty) state = state!.copyWith(ready: const {});
+    return null;
+  }
+
+  static String? _explainOrNull(InvalidPlayReason? reason) =>
+      reason == null ? null : explain(reason);
 
   /// Deja [initial] como estado de una partida recién empezada.
   void _begin(
@@ -413,6 +514,10 @@ class MatchController extends Notifier<MatchViewState?> {
   /// sistema juega sus cartas enseguida.
   void reveal() {
     if (state == null) return;
+    if (_versusSink case final sink?) {
+      sink(RevealAction(_local));
+      return;
+    }
     _applyReveal(playSystemTurn: true);
   }
 
@@ -639,8 +744,17 @@ class MatchController extends Notifier<MatchViewState?> {
   /// mostrárselo al estudiante; `null` si se jugó.
   String? playCard(MatchCard card) {
     if (state == null) return null;
+    if (_versusSink case final sink?) {
+      return _sendLocal(sink, PlayCardAction(_local, card.id));
+    }
     return _applyPlayCard(_local, card);
   }
+
+  /// Envía una jugada de esta tablet en 1 vs 1, si se puede hacer ahora.
+  String? _sendLocal(
+    String? Function(VersusAction action) sink,
+    VersusAction action,
+  ) => checkVersusAction(action) ?? sink(action);
 
   /// [actor] juega [card] de su Hand. Las jugadas del rival se muestran con
   /// un aviso, como las del sistema.
@@ -690,8 +804,15 @@ class MatchController extends Notifier<MatchViewState?> {
   /// Si pierde el rival, su nivel decide si usa Commitment
   /// ([SystemOpponent.commitmentChoice]): si no lo usa, el Clash se aplica
   /// como se resolvió.
+  ///
+  /// En 1 vs 1 el estudiante avisa que está listo ("Ready"): el host
+  /// resuelve el Clash cuando los dos lo están.
   void clash() {
     if (state == null) return;
+    if (_versusSink case final sink?) {
+      _sendLocal(sink, ReadyAction(_local));
+      return;
+    }
     _applyClash(systemDecides: true);
   }
 
@@ -757,6 +878,10 @@ class MatchController extends Notifier<MatchViewState?> {
   /// resolvió. Puede usarlo en otro Clash.
   void declineCommitment() {
     if (state == null) return;
+    if (_versusSink case final sink?) {
+      _sendLocal(sink, DeclineCommitmentAction(_local));
+      return;
+    }
     _applyDeclineCommitment(_local);
   }
 
@@ -781,6 +906,12 @@ class MatchController extends Notifier<MatchViewState?> {
   /// estudiante; `null` si se usó.
   String? useInitialEffect([InitialEffectChoice choice = const NoChoice()]) {
     if (state == null) return null;
+    if (_versusSink case final sink?) {
+      return _sendLocal(
+        sink,
+        UseInitialEffectAction(_local, ChoiceData.of(choice)),
+      );
+    }
     return _applyUseInitialEffect(_local, choice);
   }
 
@@ -952,6 +1083,7 @@ class MatchController extends Notifier<MatchViewState?> {
       difficulty: current.difficulty,
       localPlayer: current.localPlayer,
       rivalName: current.rivalName,
+      ready: current.ready,
       lastResult: lastResult ?? current.lastResult,
       events: allEvents,
       moves: batch,

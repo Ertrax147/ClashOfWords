@@ -403,6 +403,9 @@ class _CardTile extends StatelessWidget {
                               asset: entry.imageAsset,
                               accent: accent,
                               speakText: card.name,
+                              shiny:
+                                  rarity == Rarity.epic ||
+                                  rarity == Rarity.legendary,
                             ),
                           ),
                         ),

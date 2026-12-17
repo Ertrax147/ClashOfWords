@@ -212,7 +212,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     final card = cards[index];
                     return LayoutBuilder(
                       builder: (context, constraints) {
-                        void open() => showCardDetail(context, card, catalog);
+                        void open() =>
+                            showCardDetail(context, card, catalog, shiny: true);
                         final rarity = _rarityOf(card);
                         return TiltCardButton(
                           glow: accentOfCard(card),

@@ -365,7 +365,12 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                             catalog: catalog,
                             height: constraints.maxHeight,
                             count: copies,
-                            onTap: () => showCardDetail(context, card, catalog),
+                            onTap: () => showCardDetail(
+                              context,
+                              card,
+                              catalog,
+                              shiny: true,
+                            ),
                           ),
                   ),
                 );

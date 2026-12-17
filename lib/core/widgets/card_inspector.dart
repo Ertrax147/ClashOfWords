@@ -246,7 +246,7 @@ class _Front extends StatelessWidget {
                 shaderCallback: (rect) => const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: [0.35, 0.55],
+                  stops: [0.4, 0.58],
                   colors: [Colors.white, Colors.transparent],
                 ).createShader(rect),
                 child: IgnorePointer(
@@ -272,7 +272,7 @@ class _Front extends StatelessWidget {
                             Color(0xFF5ED3FF),
                             Color(0xFFA85EFF),
                           ])
-                            c.withValues(alpha: 0.24),
+                            c.withValues(alpha: 0.3),
                         ],
                       ),
                     ),

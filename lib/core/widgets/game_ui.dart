@@ -489,7 +489,7 @@ class _TiltCardState extends State<TiltCard> {
                               backgroundBlendMode: BlendMode.overlay,
                               gradient: _holoGradient(
                                 active ? _pointer : Offset.zero,
-                                active ? 0.5 : 0.16,
+                                active ? 0.22 : 0.07,
                               ),
                             ),
                           ),

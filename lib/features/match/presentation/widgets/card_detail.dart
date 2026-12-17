@@ -15,11 +15,7 @@ void showCardDetail(BuildContext context, GameCard card, CardCatalog catalog) {
     asset: catalog.imageOf(card),
     accent: accentOfCard(card),
     speakText: card.name,
-    shiny: switch (card) {
-      Creature(:final rarity) => rarity.index >= Rarity.epic.index,
-      Item(:final rarity) => rarity.index >= Rarity.epic.index,
-      Effect(:final rarity) => rarity.index >= Rarity.epic.index,
-      InitialEffect() => true,
-    },
+    // Sin reflejo holográfico en la partida: tapaba el texto de la carta.
+    shiny: false,
   );
 }

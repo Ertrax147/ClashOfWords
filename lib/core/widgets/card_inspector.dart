@@ -237,29 +237,45 @@ class _Front extends StatelessWidget {
               child: Center(child: Icon(Icons.style_outlined, size: 64)),
             ),
           ),
+          // El reflejo solo cubre la mitad de arriba, el arte: la zona del
+          // texto de la carta queda limpia.
           if (sheen != null)
-            IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  backgroundBlendMode: BlendMode.overlay,
-                  gradient: LinearGradient(
-                    begin: Alignment(
-                      -1 + sheen!.dx * 1.4,
-                      -1 + sheen!.dy * 1.4,
+            Positioned.fill(
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.35, 0.55],
+                  colors: [Colors.white, Colors.transparent],
+                ).createShader(rect),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      backgroundBlendMode: BlendMode.overlay,
+                      gradient: LinearGradient(
+                        begin: Alignment(
+                          -1 + sheen!.dx * 1.4,
+                          -1 + sheen!.dy * 1.4,
+                        ),
+                        end: Alignment(
+                          1 + sheen!.dx * 1.4,
+                          1 + sheen!.dy * 1.4,
+                        ),
+                        tileMode: TileMode.mirror,
+                        stops: const [0, 0.25, 0.5, 0.75, 1],
+                        colors: [
+                          for (final c in const [
+                            Color(0xFFFF5EA8),
+                            Color(0xFFFFD35E),
+                            Color(0xFF5EFFA8),
+                            Color(0xFF5ED3FF),
+                            Color(0xFFA85EFF),
+                          ])
+                            c.withValues(alpha: 0.14),
+                        ],
+                      ),
                     ),
-                    end: Alignment(1 + sheen!.dx * 1.4, 1 + sheen!.dy * 1.4),
-                    tileMode: TileMode.mirror,
-                    stops: const [0, 0.25, 0.5, 0.75, 1],
-                    colors: [
-                      for (final c in const [
-                        Color(0xFFFF5EA8),
-                        Color(0xFFFFD35E),
-                        Color(0xFF5EFFA8),
-                        Color(0xFF5ED3FF),
-                        Color(0xFFA85EFF),
-                      ])
-                        c.withValues(alpha: 0.38),
-                    ],
                   ),
                 ),
               ),

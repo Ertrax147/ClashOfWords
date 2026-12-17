@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/connectivity/connectivity_service.dart';
+import '../../core/supabase/supabase_config.dart';
 import '../auth/auth_providers.dart';
 import '../auth/domain/app_user.dart';
 import '../catalog/catalog_providers.dart';
@@ -14,6 +15,7 @@ import '../teacher/codes/data/teacher_redeem_code_source.dart';
 import 'data/local_pack_generator.dart';
 import 'data/local_redemption_ledger.dart';
 import 'data/local_shop_repository.dart';
+import 'data/supabase_shop_repository.dart';
 import 'domain/redeem_code.dart';
 import 'domain/redemption_ledger.dart';
 import 'domain/shop_repository.dart';
@@ -48,7 +50,7 @@ final shopRepositoryProvider = FutureProvider<ShopRepository>((ref) async {
     Student(:final username) => username,
     _ => '',
   };
-  return LocalShopRepository(
+  final local = LocalShopRepository(
     username: username,
     profiles: ref.watch(profileRepositoryProvider),
     collection: collection,
@@ -60,4 +62,8 @@ final shopRepositoryProvider = FutureProvider<ShopRepository>((ref) async {
     codes: ref.watch(redeemCodeSourceProvider),
     ledger: ref.watch(redemptionLedgerProvider),
   );
+  if (SupabaseConfig.isConfigured) {
+    return SupabaseShopRepository(localFallback: local);
+  }
+  return local;
 });

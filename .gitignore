@@ -47,3 +47,6 @@ coverage/
 /android/app/profile
 /android/app/release
 supabase/functions/.env
+
+supabase/.branches/
+supabase/.temp/

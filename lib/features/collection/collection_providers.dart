@@ -7,6 +7,7 @@ import '../deck_builder/deck_providers.dart';
 import '../deck_builder/domain/saved_deck.dart';
 import '../profile/profile_providers.dart';
 import 'data/local_collection_repository.dart';
+import 'data/supabase_collection_repository.dart';
 import 'domain/collection.dart';
 import 'domain/collection_repository.dart';
 import 'domain/grant_starter_deck.dart';
@@ -22,7 +23,8 @@ final collectionRepositoryProvider = FutureProvider<CollectionRepository>((
     Student(:final username) => username,
     _ => '',
   };
-  return LocalCollectionRepository(username: username, catalog: catalog);
+  final local = LocalCollectionRepository(username: username, catalog: catalog);
+  return SupabaseCollectionRepository(localFallback: local);
 });
 
 /// Colección del estudiante, para mostrarla en la interfaz (CU-10).

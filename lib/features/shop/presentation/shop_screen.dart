@@ -9,6 +9,7 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
+import '../../collection/domain/collection.dart';
 import '../../profile/profile_providers.dart';
 import '../data/local_shop_repository.dart';
 import '../domain/shop_repository.dart';
@@ -121,6 +122,16 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     try {
       final shop = await ref.read(shopRepositoryProvider.future);
       final result = await shop.buyPack(idempotencyKey: newIdempotencyKey());
+      if (result.cardIds.isNotEmpty) {
+        final collection = await ref.read(collectionRepositoryProvider.future);
+        await collection.addCards(result.cardIds, CardOrigin.pack);
+      }
+      final profiles = ref.read(profileRepositoryProvider);
+      final current = await profiles.load();
+      final delta = result.coinsLeft - current.coins;
+      if (delta != 0) {
+        await profiles.adjustCoins(delta);
+      }
       refreshAfterShop(ref);
       if (mounted) {
         setState(() {

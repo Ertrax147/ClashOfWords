@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/supabase/api_error.dart';
@@ -168,10 +169,13 @@ class SupabaseRosterRepository implements RosterRepository {
   Future<void> deleteStudent(String username) async {
     final normalized = username.trim().toLowerCase();
     try {
-      await _supabase
-          .from('estudiante')
-          .update({'activo': false})
-          .eq('nombre_usuario', normalized);
+      await _supabase.functions.invoke(
+        'eliminar-estudiante',
+        body: {'nombre_usuario': normalized},
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('profile_$normalized');
+      await prefs.remove('collection_$normalized');
     } on Object {
       return _localFallback.deleteStudent(username);
     }

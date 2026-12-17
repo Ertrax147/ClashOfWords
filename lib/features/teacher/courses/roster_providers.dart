@@ -20,17 +20,19 @@ import 'domain/student_account.dart';
 /// (AC-T009-3). La versión con backend usará API-22 a API-25.
 final rosterRepositoryProvider = Provider<RosterRepository>((ref) {
   final auth = ref.watch(authRepositoryProvider);
+  if (SupabaseConfig.isConfigured) {
+    final fallback = auth is LocalAuthRepository
+        ? LocalRosterRepository(authRepository: auth)
+        : LocalRosterRepository(authRepository: LocalAuthRepository(teacherPin: ''));
+    return SupabaseRosterRepository(localFallback: fallback);
+  }
   if (auth is! LocalAuthRepository) {
     throw StateError(
       'The local roster needs LocalAuthRepository; the Supabase version will '
       'use API-22 to API-25 instead.',
     );
   }
-  final local = LocalRosterRepository(authRepository: auth);
-  if (SupabaseConfig.isConfigured) {
-    return SupabaseRosterRepository(localFallback: local);
-  }
-  return local;
+  return LocalRosterRepository(authRepository: auth);
 });
 
 /// Saldo y colección reales de los estudiantes (CU-14). Los tests pueden

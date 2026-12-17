@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/chunky_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -267,16 +268,11 @@ class _TopBar extends StatelessWidget {
           ),
           onPressed: onRedeem,
         ),
-        FilledButton.icon(
+        ChunkyButton(
           onPressed: onRules,
-          icon: const Icon(Icons.menu_book),
-          label: const Text('Game Rules'),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.lavender,
-            foregroundColor: AppColors.onLavender,
-            minimumSize: const Size(minTouchTarget, minTouchTarget),
-            textStyle: Theme.of(context).textTheme.titleSmall,
-          ),
+          icon: Icons.menu_book,
+          secondary: true,
+          child: const Text('Game Rules'),
         ),
       ],
     );
@@ -449,13 +445,13 @@ class _MenuLayoutState extends State<_MenuLayout>
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: deck),
-                        const SizedBox(width: 16),
                         Expanded(child: play),
+                        const SizedBox(width: 16),
+                        Expanded(child: deck),
                       ],
                     ),
                   )
-                : Column(children: [deck, const SizedBox(height: 12), play]);
+                : Column(children: [play, const SizedBox(height: 12), deck]);
           },
         ),
         const SizedBox(height: 16),

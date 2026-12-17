@@ -1,3 +1,4 @@
+import '../../../core/widgets/chunky_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
@@ -38,7 +39,8 @@ class ModeSelectionScreen extends ConsumerWidget {
             ),
             data: (catalog) {
               // Solo se juega con el mazo activo si cumple las reglas.
-              final playable = active != null && active.issuesIn(catalog).isEmpty
+              final playable =
+                  active != null && active.issuesIn(catalog).isEmpty
                   ? active
                   : null;
               return Column(
@@ -71,9 +73,6 @@ class ModeSelectionScreen extends ConsumerWidget {
     CardCatalog catalog,
     SavedDeck? activeDeck,
   ) {
-    const padding = EdgeInsets.symmetric(horizontal: 32, vertical: 20);
-    const textStyle = TextStyle(fontSize: 20);
-
     // Con mazo activo juegas con él; el rival lo arma el sistema según el
     // nivel elegido (RF-15).
     void playVsSystem(OpponentDifficulty difficulty) {
@@ -97,25 +96,23 @@ class ModeSelectionScreen extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        FilledButton.icon(
-          icon: const Icon(Icons.smart_toy_outlined),
-          label: const Text('Play vs System (Easy)'),
-          style: FilledButton.styleFrom(padding: padding, textStyle: textStyle),
+        ChunkyButton(
+          icon: Icons.smart_toy_outlined,
           onPressed: () => playVsSystem(OpponentDifficulty.easy),
+          child: const Text('Play vs System (Easy)'),
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          icon: const Icon(Icons.smart_toy_outlined),
-          label: const Text('Play vs System (Normal)'),
-          style: FilledButton.styleFrom(padding: padding, textStyle: textStyle),
+        ChunkyButton(
+          icon: Icons.smart_toy_outlined,
           onPressed: () => playVsSystem(OpponentDifficulty.normal),
+          child: const Text('Play vs System (Normal)'),
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.people_outline),
-          label: const Text('1 vs 1 (Coming soon)'),
-          style: OutlinedButton.styleFrom(padding: padding, textStyle: textStyle),
+        const ChunkyButton(
+          icon: Icons.people_outline,
+          secondary: true,
           onPressed: null,
+          child: Text('1 vs 1 (Coming soon)'),
         ),
       ],
     );

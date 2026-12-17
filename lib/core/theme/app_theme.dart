@@ -133,17 +133,19 @@ ThemeData buildAppTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primaryEnd,
-        foregroundColor: AppColors.onPrimary,
+        backgroundColor: const Color(0xFFF97316),
+        foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.panel,
         disabledForegroundColor: AppColors.lavender,
         minimumSize: bigButtonSize,
         textStyle: const TextStyle(
           fontFamily: _heading,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
         ),
-        shape: bigButtonShape,
+        // Mismo borde negro grueso y esquinas del botón "3D chunky".
+        side: const BorderSide(color: Color(0xFF0B0B0B), width: 3),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(

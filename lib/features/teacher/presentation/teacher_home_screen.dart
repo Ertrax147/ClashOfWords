@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -42,6 +43,10 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
     // RNF-10 pide 14 pt como mínimo; el estilo por defecto del rail
     // (labelMedium) es más chico, así que se fija bodyMedium en las etiquetas.
     final labelStyle = theme.textTheme.bodyMedium;
+    // En un celular el alto no alcanza para el emblema y las cuatro
+    // secciones con su nombre: la barra lateral se angosta, sin emblema, y
+    // solo nombra la sección elegida.
+    final phone = context.isPhone;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -49,7 +54,7 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
         child: EmberField(
           child: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: EdgeInsets.all(phone ? AppSpacing.sm : AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -90,7 +95,7 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(height: phone ? AppSpacing.sm : AppSpacing.md),
                   Expanded(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -98,15 +103,18 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                         Entrance(
                           offset: const Offset(-0.15, 0),
                           child: _RailPanel(
+                            width: phone ? 104 : 150,
                             child: NavigationRail(
                               backgroundColor: Colors.transparent,
                               selectedIndex: _selected.index,
                               onDestinationSelected: (index) => setState(
                                 () => _selected = _PanelSection.values[index],
                               ),
-                              minWidth: 130,
-                              labelType: NavigationRailLabelType.all,
-                              leading: const _RailEmblem(),
+                              minWidth: phone ? 88 : 130,
+                              labelType: phone
+                                  ? NavigationRailLabelType.selected
+                                  : NavigationRailLabelType.all,
+                              leading: phone ? null : const _RailEmblem(),
                               useIndicator: false,
                               selectedIconTheme: const IconThemeData(
                                 color: AppColors.textPrimary,
@@ -138,7 +146,7 @@ class _TeacherHomeScreenState extends ConsumerState<TeacherHomeScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.md),
+                        SizedBox(width: phone ? AppSpacing.sm : AppSpacing.md),
                         Expanded(
                           child: FramedPanel(
                             child: AnimatedSwitcher(
@@ -219,13 +227,16 @@ class _BrandMark extends StatelessWidget {
 
 /// Marco de la barra lateral.
 class _RailPanel extends StatelessWidget {
-  const _RailPanel({required this.child});
+  const _RailPanel({required this.child, this.width = 150});
 
   final Widget child;
 
+  /// Ancho de la barra.
+  final double width;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 150,
+    width: width,
     child: FramedPanel(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
       child: child,

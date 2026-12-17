@@ -305,7 +305,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     // Las cartas que el profesor desactivó no se pueden agregar al mazo.
     final inactive = catalog.inactiveIds;
     final owned = catalog.cards.where(
-      (card) => collection.copiesOf(card.id) > 0 && !inactive.contains(card.id),
+      (card) => collection.copiesOf(card.id) > 0,
     );
     final classes = {
       for (final card in owned)
@@ -427,13 +427,41 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
                         : collection
                               .copiesOf(card.id)
                               .clamp(0, DeckRules.maxCopies);
-                    return _GridCard(
+                    final isDisabled = inactive.contains(card.id);
+                    final gridCard = _GridCard(
                       card: card,
                       catalog: catalog,
                       count: count,
                       limit: limit,
                       onAdd: (from) =>
                           _add(card, collection, catalog, from: from),
+                    );
+                    if (!isDisabled) return gridCard;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Opacity(opacity: 0.45, child: gridCard),
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade700,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              "DISABLED",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),

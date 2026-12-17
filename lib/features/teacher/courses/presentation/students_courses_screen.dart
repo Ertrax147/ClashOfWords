@@ -17,6 +17,8 @@ import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';
 import '../roster_providers.dart';
+import 'student_profile_screen.dart';
+
 
 /// Cursos del profesor y estudiantes de cada curso (CU-14, RF-01).
 ///
@@ -407,10 +409,10 @@ class _StudentTile extends ConsumerWidget {
               action(
                 'View ${student.username}',
                 Icons.visibility_outlined,
-                () => showDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      PopIn(child: _StudentDetailsDialog(student: student)),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StudentProfileScreen(student: student),
+                  ),
                 ),
               ),
               action(

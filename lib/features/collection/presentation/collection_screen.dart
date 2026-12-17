@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/rarity_colors.dart';
+import '../../../core/widgets/fading_scroll_row.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/game_ui.dart' show gold;
@@ -193,8 +194,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     ];
 
     Widget row(List<Widget> items) => compact
-        ? SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+        ? FadingHorizontalScroll(
             child: Row(
               children: [
                 for (final item in items)
@@ -231,8 +231,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             compact ? AppSpacing.sm : AppSpacing.lg,
             0,
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          child: FadingHorizontalScroll(
             child: Row(
               children: [
                 for (final cardClass in classes)

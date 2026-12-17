@@ -6,6 +6,7 @@ import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
+import '../../../core/widgets/fading_scroll_row.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/coins_chip.dart';
@@ -374,8 +375,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
           padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.lg),
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          child: FadingHorizontalScroll(
             child: Row(
               children: [
                 for (final filter in filters)

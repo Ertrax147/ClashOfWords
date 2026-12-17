@@ -5,6 +5,7 @@ import 'package:game_engine/game_engine.dart';
 import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/fading_scroll_row.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
@@ -170,8 +171,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
           child: compact
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+              ? FadingHorizontalScroll(
                   child: Row(
                     children: [
                       for (final filter in filters)

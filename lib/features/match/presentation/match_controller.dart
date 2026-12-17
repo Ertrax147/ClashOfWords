@@ -462,7 +462,7 @@ class MatchController extends Notifier<MatchViewState?> {
       InitialEffectKind.loyalty => [
         notice(
           'Opponent used $name: ${chosen!.card.name} returns to their Discard '
-              'Stack',
+          'Stack',
           from: const Zone(systemPlayer, ZoneKind.trophy),
           to: const Zone(systemPlayer, ZoneKind.discard),
         ),

@@ -120,90 +120,93 @@ class _StripCardState extends State<_StripCard> {
         child: TouchHover(
           onActive: (value) => setState(() => _hovered = value),
           child: GestureDetector(
-          onTap: widget.onTap,
-          // Aparece con un rebote al entrar al mazo.
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.4, end: 1),
-            duration: AppMotion.of(context, const Duration(milliseconds: 380)),
-            curve: Curves.easeOutBack,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: AnimatedSlide(
-              duration: AppMotion.of(context, AppMotion.quick),
-              offset: _hovered ? const Offset(0, -0.08) : Offset.zero,
-              child: SizedBox(
-                width: width,
-                height: height,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: accent, width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(
-                              alpha: _hovered ? 0.6 : 0.25,
+            onTap: widget.onTap,
+            // Aparece con un rebote al entrar al mazo.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.4, end: 1),
+              duration: AppMotion.of(
+                context,
+                const Duration(milliseconds: 380),
+              ),
+              curve: Curves.easeOutBack,
+              builder: (context, scale, child) =>
+                  Transform.scale(scale: scale, child: child),
+              child: AnimatedSlide(
+                duration: AppMotion.of(context, AppMotion.quick),
+                offset: _hovered ? const Offset(0, -0.08) : Offset.zero,
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: accent, width: 2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(
+                                alpha: _hovered ? 0.6 : 0.25,
+                              ),
+                              blurRadius: _hovered ? 14 : 6,
                             ),
-                            blurRadius: _hovered ? 14 : 6,
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: Image.asset(
-                          widget.imageAsset,
-                          width: width,
-                          height: height,
-                          fit: BoxFit.cover,
+                          ],
                         ),
-                      ),
-                    ),
-                    if (copies > 1)
-                      Positioned(
-                        right: -6,
-                        bottom: -6,
-                        child: AnimatedSwitcher(
-                          duration: AppMotion.of(context, AppMotion.quick),
-                          transitionBuilder: (child, animation) =>
-                              ScaleTransition(scale: animation, child: child),
-                          child: Container(
-                            key: ValueKey(copies),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  AppColors.primaryStart,
-                                  AppColors.primaryEnd,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              border: Border.all(
-                                color: AppColors.backgroundBottom,
-                                width: 2,
-                              ),
-                            ),
-                            child: Text(
-                              '×$copies',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: AppColors.onPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.asset(
+                            widget.imageAsset,
+                            width: width,
+                            height: height,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
-                  ],
+                      if (copies > 1)
+                        Positioned(
+                          right: -6,
+                          bottom: -6,
+                          child: AnimatedSwitcher(
+                            duration: AppMotion.of(context, AppMotion.quick),
+                            transitionBuilder: (child, animation) =>
+                                ScaleTransition(scale: animation, child: child),
+                            child: Container(
+                              key: ValueKey(copies),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    AppColors.primaryStart,
+                                    AppColors.primaryEnd,
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
+                                border: Border.all(
+                                  color: AppColors.backgroundBottom,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Text(
+                                '×$copies',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           ),
         ),
       ),

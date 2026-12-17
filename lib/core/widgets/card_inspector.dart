@@ -139,7 +139,8 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
                 onTap: () => setState(() => _flipped = !_flipped),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
-                  onHover: (event) => _follow(event.localPosition, width, height),
+                  onHover: (event) =>
+                      _follow(event.localPosition, width, height),
                   onExit: (_) => _rest(),
                   child: TouchHover(
                     onMove: (local) => _follow(local, width, height),
@@ -155,52 +156,58 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
                       curve: Curves.easeOutCubic,
                       builder: (context, pointer, _) =>
                           TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: _flipped ? 1 : 0),
-                    duration: AppMotion.of(
-                      context,
-                      const Duration(milliseconds: 520),
-                    ),
-                    curve: Curves.easeInOutCubic,
-                    builder: (context, value, _) {
-                      final angle = value * math.pi;
-                      final showBack = value > 0.5;
-                      return Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.0012)
-                          ..rotateX(-pointer.dy * 0.12 * (1 - value))
-                          ..rotateY(angle + pointer.dx * 0.12 * (1 - value)),
-                        child: SizedBox(
-                          width: width,
-                          height: height,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(alpha: 0.55),
-                                  blurRadius: 48,
-                                ),
-                              ],
+                            tween: Tween(begin: 0, end: _flipped ? 1 : 0),
+                            duration: AppMotion.of(
+                              context,
+                              const Duration(milliseconds: 520),
                             ),
-                            child: showBack
-                                ? Transform(
-                                    alignment: Alignment.center,
-                                    transform: Matrix4.rotationY(math.pi),
-                                    child: _Front(
-                                      asset: cardBackAsset,
-                                      accent: accent,
-                                    ),
-                                  )
-                                : _Front(
-                                    asset: widget.asset,
-                                    accent: accent,
-                                    sheen: widget.shiny ? pointer : null,
+                            curve: Curves.easeInOutCubic,
+                            builder: (context, value, _) {
+                              final angle = value * math.pi;
+                              final showBack = value > 0.5;
+                              return Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.identity()
+                                  ..setEntry(3, 2, 0.0012)
+                                  ..rotateX(-pointer.dy * 0.12 * (1 - value))
+                                  ..rotateY(
+                                    angle + pointer.dx * 0.12 * (1 - value),
                                   ),
-                          ),
-                        ),
-                      );
-                    },
+                                child: SizedBox(
+                                  width: width,
+                                  height: height,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: accent.withValues(alpha: 0.55),
+                                          blurRadius: 48,
+                                        ),
+                                      ],
+                                    ),
+                                    child: showBack
+                                        ? Transform(
+                                            alignment: Alignment.center,
+                                            transform: Matrix4.rotationY(
+                                              math.pi,
+                                            ),
+                                            child: _Front(
+                                              asset: cardBackAsset,
+                                              accent: accent,
+                                            ),
+                                          )
+                                        : _Front(
+                                            asset: widget.asset,
+                                            accent: accent,
+                                            sheen: widget.shiny
+                                                ? pointer
+                                                : null,
+                                          ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                     ),
                   ),

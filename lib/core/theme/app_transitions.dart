@@ -16,7 +16,10 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(parent: animation, curve: AppMotion.enterCurve);
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: AppMotion.enterCurve,
+    );
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(

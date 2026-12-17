@@ -460,100 +460,100 @@ class _TiltCardState extends State<TiltCard> {
               if (!down) _leave();
             },
             child: AnimatedSlide(
-            duration: duration,
-            curve: Curves.easeOut,
-            offset: active ? const Offset(0, -0.025) : Offset.zero,
-            child: AnimatedScale(
               duration: duration,
-              scale: active ? 1.04 : 1,
-              child: AnimatedContainer(
+              curve: Curves.easeOut,
+              offset: active ? const Offset(0, -0.025) : Offset.zero,
+              child: AnimatedScale(
                 duration: duration,
-                curve: Curves.easeOut,
-                transform: tilt,
-                transformAlignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius),
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.glow.withValues(
-                        alpha: active ? 0.6 : widget.idleGlow,
-                      ),
-                      blurRadius: active ? 30 : 12,
-                      offset: Offset(
-                        active ? -_pointer.dx * 8 : 0,
-                        active ? 12 : 4,
-                      ),
-                    ),
-                  ],
-                ),
-                // `passthrough`: el contenido ocupa todo el espacio de la tarjeta;
-                // si no, queda más angosto y el resplandor sobresale.
-                // El reflejo se anima hacia el puntero (o hacia el centro al
-                // soltarla), así no salta al levantar el dedo.
-                child: TweenAnimationBuilder<Offset>(
-                  tween: Tween<Offset>(end: active ? _pointer : Offset.zero),
+                scale: active ? 1.04 : 1,
+                child: AnimatedContainer(
                   duration: duration,
-                  curve: Curves.easeOutCubic,
-                  builder: (context, pointer, child) =>
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(end: active ? 1 : 0),
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        builder: (context, level, child) => Stack(
-                          fit: StackFit.passthrough,
-                          children: [
-                            child!,
-                            if (widget.holo)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                        widget.radius,
-                                      ),
-                                      backgroundBlendMode: BlendMode.overlay,
-                                      gradient: _holoGradient(
-                                        pointer,
-                                        0.07 + 0.15 * level,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (widget.glare && level > 0)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                        widget.radius,
-                                      ),
-                                      gradient: RadialGradient(
-                                        center: Alignment(
-                                          pointer.dx,
-                                          pointer.dy,
-                                        ),
-                                        radius: 0.9,
-                                        colors: [
-                                          Colors.white.withValues(
-                                            alpha: 0.22 * level,
-                                          ),
-                                          Colors.white.withValues(alpha: 0),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+                  curve: Curves.easeOut,
+                  transform: tilt,
+                  transformAlignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.glow.withValues(
+                          alpha: active ? 0.6 : widget.idleGlow,
                         ),
-                        child: child,
+                        blurRadius: active ? 30 : 12,
+                        offset: Offset(
+                          active ? -_pointer.dx * 8 : 0,
+                          active ? 12 : 4,
+                        ),
                       ),
-                  child: widget.child,
+                    ],
+                  ),
+                  // `passthrough`: el contenido ocupa todo el espacio de la tarjeta;
+                  // si no, queda más angosto y el resplandor sobresale.
+                  // El reflejo se anima hacia el puntero (o hacia el centro al
+                  // soltarla), así no salta al levantar el dedo.
+                  child: TweenAnimationBuilder<Offset>(
+                    tween: Tween<Offset>(end: active ? _pointer : Offset.zero),
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    builder: (context, pointer, child) =>
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: active ? 1 : 0),
+                          duration: duration,
+                          curve: Curves.easeOutCubic,
+                          builder: (context, level, child) => Stack(
+                            fit: StackFit.passthrough,
+                            children: [
+                              child!,
+                              if (widget.holo)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          widget.radius,
+                                        ),
+                                        backgroundBlendMode: BlendMode.overlay,
+                                        gradient: _holoGradient(
+                                          pointer,
+                                          0.07 + 0.15 * level,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (widget.glare && level > 0)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          widget.radius,
+                                        ),
+                                        gradient: RadialGradient(
+                                          center: Alignment(
+                                            pointer.dx,
+                                            pointer.dy,
+                                          ),
+                                          radius: 0.9,
+                                          colors: [
+                                            Colors.white.withValues(
+                                              alpha: 0.22 * level,
+                                            ),
+                                            Colors.white.withValues(alpha: 0),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          child: child,
+                        ),
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),
-          ),
           ),
         );
       },
@@ -789,26 +789,26 @@ class _TicketCardState extends State<TicketCard> {
     child: TouchHover(
       onActive: (value) => setState(() => _hovered = value),
       child: AnimatedSlide(
-      duration: AppMotion.of(context, AppMotion.quick),
-      offset: _hovered ? const Offset(0.004, -0.03) : Offset.zero,
-      child: SizedBox(
-        height: widget.height,
-        child: CustomPaint(
-          painter: _TicketPainter(widget.accent, widget.stubWidth, _hovered),
-          child: Row(
-            children: [
-              SizedBox(width: widget.stubWidth, child: widget.stub),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: widget.child,
+        duration: AppMotion.of(context, AppMotion.quick),
+        offset: _hovered ? const Offset(0.004, -0.03) : Offset.zero,
+        child: SizedBox(
+          height: widget.height,
+          child: CustomPaint(
+            painter: _TicketPainter(widget.accent, widget.stubWidth, _hovered),
+            child: Row(
+              children: [
+                SizedBox(width: widget.stubWidth, child: widget.stub),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                    child: widget.child,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     ),
   );
 }

@@ -38,7 +38,8 @@ class ModeSelectionScreen extends ConsumerWidget {
             ),
             data: (catalog) {
               // Solo se juega con el mazo activo si cumple las reglas.
-              final playable = active != null && active.issuesIn(catalog).isEmpty
+              final playable =
+                  active != null && active.issuesIn(catalog).isEmpty
                   ? active
                   : null;
               return Column(
@@ -114,7 +115,10 @@ class ModeSelectionScreen extends ConsumerWidget {
         OutlinedButton.icon(
           icon: const Icon(Icons.people_outline),
           label: const Text('1 vs 1 (Coming soon)'),
-          style: OutlinedButton.styleFrom(padding: padding, textStyle: textStyle),
+          style: OutlinedButton.styleFrom(
+            padding: padding,
+            textStyle: textStyle,
+          ),
           onPressed: null,
         ),
       ],

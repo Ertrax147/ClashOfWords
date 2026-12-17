@@ -181,7 +181,10 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
       child: cardBody,
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * 16), child: child),
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 16),
+          child: child,
+        ),
       ),
     );
 

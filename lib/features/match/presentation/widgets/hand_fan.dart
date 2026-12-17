@@ -136,25 +136,26 @@ class _HandFanState extends State<HandFan> {
                   }
                 }),
                 child: AnimatedRotation(
-                duration: _hoverTime,
-                turns: hovered ? 0 : offset * spread / (2 * pi),
-                alignment: Alignment.bottomCenter,
-                child: AnimatedScale(
                   duration: _hoverTime,
-                  scale: hovered ? 1.06 : 1,
+                  turns: hovered ? 0 : offset * spread / (2 * pi),
                   alignment: Alignment.bottomCenter,
-                  child: CardView(
-                    card: matchCard.card,
-                    catalog: widget.catalog,
-                    height: height,
-                    highlighted: widget.isHighlighted?.call(matchCard) ?? false,
-                    dimmed: widget.isDimmed?.call(matchCard) ?? false,
-                    onTap: widget.onTap == null
-                        ? null
-                        : () => widget.onTap!(matchCard),
+                  child: AnimatedScale(
+                    duration: _hoverTime,
+                    scale: hovered ? 1.06 : 1,
+                    alignment: Alignment.bottomCenter,
+                    child: CardView(
+                      card: matchCard.card,
+                      catalog: widget.catalog,
+                      height: height,
+                      highlighted:
+                          widget.isHighlighted?.call(matchCard) ?? false,
+                      dimmed: widget.isDimmed?.call(matchCard) ?? false,
+                      onTap: widget.onTap == null
+                          ? null
+                          : () => widget.onTap!(matchCard),
+                    ),
                   ),
                 ),
-              ),
               ),
             ),
           );

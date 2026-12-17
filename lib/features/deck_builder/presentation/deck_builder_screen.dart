@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -58,10 +59,6 @@ bool _hasClass(GameCard card, CardClass cardClass) => switch (card) {
   _ => false,
 };
 
-/// Alto de pantalla por debajo del cual el Deck Builder se muestra compacto:
-/// los teléfonos en horizontal miden menos de 450 px de alto.
-const _compactHeight = 600.0;
-
 String _capitalized(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 
@@ -113,7 +110,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
 
   /// Muestra [message] abajo, sin tapar el panel del mazo.
   void _showMessage(String message) {
-    final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+    final compact = context.isCompactHeight;
     final panelWidth = compact ? 300.0 : 360.0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -206,7 +203,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final catalogState = ref.watch(catalogProvider);
     final collectionState = ref.watch(collectionProvider);
     final coins = ref.watch(profileProvider).value?.coins;
-    final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+    final compact = context.isCompactHeight;
     final loaded = catalogState.value;
 
     return Scaffold(

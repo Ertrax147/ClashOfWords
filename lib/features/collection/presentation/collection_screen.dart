@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -140,7 +141,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           (i + 1, all[i]),
     ];
 
-    final compact = MediaQuery.sizeOf(context).height < 600;
+    final compact = context.isCompactHeight;
     final filters = <Widget>[
       SizedBox(
         width: 220,

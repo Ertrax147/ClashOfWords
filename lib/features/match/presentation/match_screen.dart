@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../catalog/domain/card_catalog.dart';
@@ -164,10 +165,6 @@ List<MatchCard> _shown(MatchViewState view, List<MatchCard> cards) {
             if (!hidden.contains(card.id)) card,
         ];
 }
-
-/// Alto de pantalla por debajo del cual el panel lateral se muestra
-/// compacto: los teléfonos en horizontal miden menos de 450 px de alto.
-const _compactHeight = 600.0;
 
 const _textColor = Colors.white;
 const _mutedColor = Colors.white70;
@@ -666,7 +663,7 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     final cardHeight = widget.cardHeight;
     // En un teléfono (pantalla baja) todo se achica para que la mano y el
     // registro tengan espacio.
-    final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+    final compact = context.isCompactHeight;
 
     final (
       String hint,

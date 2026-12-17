@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/widgets/game_ui.dart';
@@ -316,6 +317,9 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
     final glow = _bestColor(catalog);
     final theme = Theme.of(context);
     final inSpotlight = _bulk && _stage == _BulkStage.spotlight && !_summary;
+    // En un celular el alto es poco: los títulos se achican para dejarle
+    // espacio a las cartas.
+    final phone = context.isPhone;
 
     Widget stage;
     if (_bulk) {
@@ -412,15 +416,17 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                     Opacity(
                       opacity: inSpotlight ? 0 : 1,
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: EdgeInsets.only(top: phone ? 2 : 8),
                         child: Text(
                           widget.heading!,
-                          style: theme.textTheme.headlineSmall,
+                          style: phone
+                              ? theme.textTheme.titleLarge
+                              : theme.textTheme.headlineSmall,
                         ),
                       ),
                     ),
                   SizedBox(
-                    height: 64,
+                    height: phone ? 44 : 64,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -429,7 +435,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                             _title(),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: phone ? 15 : 18,
                               fontWeight: FontWeight.bold,
                               color: _summary
                                   ? AppColors.success
@@ -474,7 +480,9 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                     ),
                   if (_summary)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                      padding: phone
+                          ? const EdgeInsets.fromLTRB(16, 2, 16, 8)
+                          : const EdgeInsets.fromLTRB(24, 4, 24, 16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -483,7 +491,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                               for (final id in ids) catalog.byId(id)!.card,
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: phone ? 6 : 12),
                           if (widget.error != null)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
@@ -799,12 +807,31 @@ class _PackTakeoverState extends State<PackTakeover> {
     return OverlayPortal(
       overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _controller,
-      overlayChildBuilder: (context) => Positioned.fill(
-        child: Material(
-          type: MaterialType.transparency,
-          child: widget.takeover,
-        ),
-      ),
+      overlayChildBuilder: (context) {
+        // La apertura cubre toda la pantalla, pero hereda las medidas de la
+        // ventana, que ya quitó la zona segura. Se le devuelve la de la
+        // pantalla para que su SafeArea aparte el texto de la cámara.
+        final view = View.of(context);
+        final padding = EdgeInsets.fromViewPadding(
+          view.padding,
+          view.devicePixelRatio,
+        );
+        final viewPadding = EdgeInsets.fromViewPadding(
+          view.viewPadding,
+          view.devicePixelRatio,
+        );
+        return Positioned.fill(
+          child: MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: padding, viewPadding: viewPadding),
+            child: Material(
+              type: MaterialType.transparency,
+              child: widget.takeover,
+            ),
+          ),
+        );
+      },
       child: widget.child,
     );
   }
@@ -846,8 +873,10 @@ class _PackStage extends StatelessWidget {
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
+        // En un celular el mínimo es menor: si no, las cartas de abajo del
+        // mazo quedan bajo la pista "Swipe or tap to continue".
         final cardHeight = max(
-          120.0,
+          context.isPhone ? 80.0 : 120.0,
           min((h - 112) * 0.94, (w * 0.8) / cardAspectRatio),
         );
         final cardWidth = cardHeight * cardAspectRatio;
@@ -1357,16 +1386,15 @@ class _FlickOutState extends State<_FlickOut>
 
 /// Cuántas cartas caben en [w] x [h] con su etiqueta, lo más grandes que se
 /// pueda, y su alto.
-double _fitCardHeight(double w, double h, int count) {
-  const label = 34.0;
+double _fitCardHeight(double w, double h, int count, {double label = 34}) {
   const gap = 14.0;
-  for (var ch = min(h - label, 420.0); ch >= 60; ch -= 4) {
+  for (var ch = min(h - label, 420.0); ch >= 36; ch -= 4) {
     final cw = ch * cardAspectRatio;
     final perRow = max(1, ((w + gap) / (cw + gap)).floor());
     final rows = (count / perRow).ceil();
     if (rows * (ch + label) + (rows - 1) * gap <= h) return ch;
   }
-  return 60;
+  return 36;
 }
 
 /// Resumen a pantalla completa: todas las cartas, lo más grandes que quepan.
@@ -1381,14 +1409,35 @@ class _SummaryGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         // Un poco más chicas que lo que cabe, para que se vean enteras.
-        final cardHeight =
+        var cardHeight =
             _fitCardHeight(
               constraints.maxWidth - 48,
               constraints.maxHeight - 32,
               ids.length,
             ) *
             0.9;
-        return Center(
+        // Si son muy chicas (un mazo entero en un celular), van sin el
+        // nombre de la Rarity debajo: no cabría y los chips de abajo ya
+        // cuentan cuántas hay de cada una.
+        final showLabel = cardHeight >= 80;
+        if (!showLabel) {
+          cardHeight =
+              _fitCardHeight(
+                constraints.maxWidth - 48,
+                constraints.maxHeight - 32,
+                ids.length,
+                label: 0,
+              ) *
+              0.9;
+        }
+        // Si aun así no caben, hacen scroll en vez de quedar bajo los chips.
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: max(0.0, constraints.maxHeight - 16),
+            ),
+            child: Center(
           child: Wrap(
             alignment: WrapAlignment.center,
             spacing: 14,
@@ -1410,10 +1459,13 @@ class _SummaryGrid extends StatelessWidget {
                       card: catalog.byId(ids[i])!.card,
                       catalog: catalog,
                       height: cardHeight,
+                      showLabel: showLabel,
                     ),
                   ),
                 ),
             ],
+          ),
+            ),
           ),
         );
       },
@@ -1598,6 +1650,8 @@ class _SwipeHintState extends State<_SwipeHint>
 
   @override
   Widget build(BuildContext context) {
+    // En un celular es más chica, para no taparle la carta.
+    final phone = context.isPhone;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xCC140B2E),
@@ -1605,7 +1659,9 @@ class _SwipeHintState extends State<_SwipeHint>
         border: Border.all(color: const Color(0x66FFFFFF)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        padding: phone
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 5)
+            : const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1615,19 +1671,19 @@ class _SwipeHintState extends State<_SwipeHint>
                 offset: Offset(sin(_controller.value * pi * 2) * 7, 0),
                 child: child,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.swipe_rounded,
-                size: 22,
+                size: phone ? 18 : 22,
                 color: AppColors.primaryStart,
               ),
             ),
-            const SizedBox(width: 10),
-            const Text(
+            SizedBox(width: phone ? 6 : 10),
+            Text(
               'Swipe or tap to continue',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,
-                fontSize: 14,
+                fontSize: phone ? 12 : 14,
               ),
             ),
           ],
@@ -1706,7 +1762,7 @@ class _SpotlightState extends State<_Spotlight>
           const bottomSpace = 76.0;
           const labelSpace = 34.0;
           final cardHeight = max(
-            140.0,
+            context.isPhone ? 90.0 : 140.0,
             min(
               constraints.maxHeight - topSpace - bottomSpace - labelSpace,
               520.0,

@@ -62,7 +62,7 @@ extension ScreenSizeContext on BuildContext {
     final media = MediaQuery.of(this);
     final margin = isPhone ? 8.0 : 32.0;
     return math.max(
-      200,
+      200.0,
       media.size.height - media.padding.vertical - 2 * margin,
     );
   }
@@ -91,7 +91,7 @@ class DialogScrollBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
-      maxHeight: math.max(120, context.maxDialogHeight - reserve),
+      maxHeight: math.max(120.0, context.maxDialogHeight - reserve),
     ),
     child: SingleChildScrollView(child: child),
   );

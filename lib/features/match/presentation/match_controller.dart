@@ -81,6 +81,7 @@ class MatchViewState {
     required this.revision,
     required this.difficulty,
     this.localPlayer = humanPlayer,
+    this.rivalName,
     this.lastResult,
     this.events = const [],
     this.moves,
@@ -94,6 +95,13 @@ class MatchViewState {
 
   /// Jugador rival, visto desde esta tablet.
   Player get rivalPlayer => localPlayer.opponent;
+
+  /// Nombre del rival en una partida 1 vs 1, o `null` contra el sistema
+  /// (RF-16).
+  final String? rivalName;
+
+  /// Si la partida es 1 vs 1 local contra otra tablet.
+  bool get isVersus => rivalName != null;
 
   /// Nivel con el que se empezó la partida, para conservarlo al reiniciar
   /// desde "Play again" (RF-15).
@@ -199,6 +207,7 @@ class MatchViewState {
       revision: revision + 1,
       difficulty: difficulty,
       localPlayer: localPlayer,
+      rivalName: rivalName,
       lastResult: lastResult ?? this.lastResult,
       events: newEvents,
       moves: newMoves,
@@ -322,6 +331,58 @@ class MatchController extends Notifier<MatchViewState?> {
       matchId: MatchRecord.newId(),
       recordHistory: recordHistory,
     );
+  }
+
+  /// Empieza una partida 1 vs 1 local en esta tablet (RF-16, RF-17).
+  ///
+  /// Las dos tablets la arman igual: con los mismos mazos, en el mismo orden,
+  /// y la misma [seed], así que el motor baraja igual y las cartas tienen
+  /// los mismos ids. [local] es el jugador de esta tablet: `Player.one` en
+  /// el host y `Player.two` en el cliente.
+  void startVersus(
+    CardCatalog catalog, {
+    required PlayerDeck playerOne,
+    required PlayerDeck playerTwo,
+    required int seed,
+    required Player local,
+    required String matchId,
+    required String rivalName,
+  }) {
+    final match = GameMatch(
+      playerOne: playerOne,
+      playerTwo: playerTwo,
+      random: Random(seed),
+    );
+    _begin(
+      MatchViewState(
+        match: match,
+        catalog: catalog,
+        log: [
+          'Match against $rivalName started.',
+          ..._startLog(match, local).map(
+            (line) => line.replaceFirst('Match started. ', ''),
+          ),
+        ],
+        revision: 0,
+        difficulty: OpponentDifficulty.easy,
+        localPlayer: local,
+        rivalName: rivalName,
+      ),
+      matchId: matchId,
+      recordHistory: true,
+    );
+  }
+
+  /// Id de la partida en curso, para el intercambio (RF-13).
+  String get matchId => _matchId;
+
+  /// Descarta la partida 1 vs 1 en curso, si la hay, sin registrarla: se
+  /// canceló o el estudiante salió (RF-18).
+  void endVersus() {
+    if (state?.isVersus ?? false) {
+      _recorded = true;
+      state = null;
+    }
   }
 
   /// Deja [initial] como estado de una partida recién empezada.
@@ -890,6 +951,7 @@ class MatchController extends Notifier<MatchViewState?> {
       revision: current.revision + 1,
       difficulty: current.difficulty,
       localPlayer: current.localPlayer,
+      rivalName: current.rivalName,
       lastResult: lastResult ?? current.lastResult,
       events: allEvents,
       moves: batch,
@@ -897,13 +959,20 @@ class MatchController extends Notifier<MatchViewState?> {
       logVisible: animating ? (current.logVisible ?? current.log.length) : null,
     );
     if (current.match.phase == MatchPhase.finished) {
-      _recordFinished(current.match, current.difficulty);
+      _recordFinished(current.match, current.difficulty, current.isVersus);
     }
   }
 
   /// Guarda la partida terminada en el historial del estudiante, una sola
   /// vez por partida (RF-09, CU-13).
-  void _recordFinished(GameMatch match, OpponentDifficulty difficulty) {
+  ///
+  /// En 1 vs 1 se registra con la modalidad local y sin nivel. Una partida
+  /// cancelada por desconexión nunca llega aquí (RF-18).
+  void _recordFinished(
+    GameMatch match,
+    OpponentDifficulty difficulty,
+    bool versus,
+  ) {
     if (_recorded || !_recordHistory) return;
     _recorded = true;
     final repository = ref.read(matchHistoryRepositoryProvider);
@@ -912,11 +981,13 @@ class MatchController extends Notifier<MatchViewState?> {
     final (mine, theirs) = _trophies(result);
     final record = MatchRecord(
       id: _matchId,
-      mode: MatchMode.vsSystem,
-      difficulty: switch (difficulty) {
-        OpponentDifficulty.easy => MatchDifficulty.easy,
-        OpponentDifficulty.normal => MatchDifficulty.normal,
-      },
+      mode: versus ? MatchMode.localOneVsOne : MatchMode.vsSystem,
+      difficulty: versus
+          ? null
+          : switch (difficulty) {
+              OpponentDifficulty.easy => MatchDifficulty.easy,
+              OpponentDifficulty.normal => MatchDifficulty.normal,
+            },
       outcome: result.winner == null
           ? MatchOutcome.draw
           : result.winner == _local

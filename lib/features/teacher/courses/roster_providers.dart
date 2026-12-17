@@ -5,7 +5,9 @@ import '../../auth/data/local_auth_repository.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../collection/data/local_collection_repository.dart';
 import '../../profile/data/shared_prefs_profile_repository.dart';
+import '../../../core/supabase/supabase_config.dart';
 import 'data/local_roster_repository.dart';
+import 'data/supabase_roster_repository.dart';
 import 'data/local_student_progress_repository.dart';
 import 'domain/course.dart';
 import 'domain/roster_repository.dart';
@@ -24,7 +26,11 @@ final rosterRepositoryProvider = Provider<RosterRepository>((ref) {
       'use API-22 to API-25 instead.',
     );
   }
-  return LocalRosterRepository(authRepository: auth);
+  final local = LocalRosterRepository(authRepository: auth);
+  if (SupabaseConfig.isConfigured) {
+    return SupabaseRosterRepository(localFallback: local);
+  }
+  return local;
 });
 
 /// Saldo y colección reales de los estudiantes (CU-14). Los tests pueden

@@ -1,3 +1,4 @@
+import '../domain/card_trade.dart';
 import '../domain/versus_message.dart';
 
 /// Una tablet cercana que se anuncia en el lobby (CU-04, paso 1).
@@ -79,7 +80,11 @@ final class VersusState {
     this.stageBeforePause,
     this.notice,
     this.noticeId = 0,
+    this.trade,
   });
+
+  /// Intercambio al terminar la partida, o `null` si todavía no termina.
+  final TradeProgress? trade;
 
   /// Parte del 1 vs 1 en que está.
   final VersusStage stage;
@@ -136,6 +141,7 @@ final class VersusState {
     int? pauseSecondsLeft,
     VersusStage? stageBeforePause,
     String? notice,
+    TradeProgress? trade,
     Set<String> clear = const {},
   }) => VersusState(
     stage: stage ?? this.stage,
@@ -155,5 +161,40 @@ final class VersusState {
         : stageBeforePause ?? this.stageBeforePause,
     notice: notice ?? this.notice,
     noticeId: notice == null ? noticeId : noticeId + 1,
+    trade: trade ?? this.trade,
+  );
+}
+
+/// Cómo va el intercambio de cartas en esta tablet (RF-13, CU-07).
+final class TradeProgress {
+  /// Crea el estado del intercambio.
+  const TradeProgress({
+    required this.options,
+    required this.iWon,
+    this.sent = false,
+    this.record,
+  });
+
+  /// Qué puede elegir el ganador.
+  final TradeOptions options;
+
+  /// Si esta tablet ganó: es la que elige.
+  final bool iWon;
+
+  /// Si el ganador ya envió su elección.
+  final bool sent;
+
+  /// Intercambio guardado, cuando ya terminó.
+  final TradeRecord? record;
+
+  /// Si ya no queda nada por hacer: hubo empate o el intercambio se guardó.
+  bool get done => !options.hasTrade || record != null;
+
+  /// Copia el estado con los cambios dados.
+  TradeProgress copyWith({bool? sent, TradeRecord? record}) => TradeProgress(
+    options: options,
+    iWon: iWon,
+    sent: sent ?? this.sent,
+    record: record ?? this.record,
   );
 }

@@ -386,8 +386,23 @@ class MatchController extends Notifier<MatchViewState?> {
         rivalName: rivalName,
       ),
       matchId: matchId,
-      recordHistory: true,
+      // Se registra al terminar el intercambio ([recordVersusResult]): una
+      // partida que se corta antes no queda en el historial (RF-18).
+      recordHistory: false,
     );
+  }
+
+  /// Guarda en el historial la partida 1 vs 1 terminada, una vez que el
+  /// intercambio terminó o no hubo intercambio (RF-09, RF-13, RF-18).
+  void recordVersusResult() {
+    final current = state;
+    if (current == null ||
+        !current.isVersus ||
+        current.match.phase != MatchPhase.finished) {
+      return;
+    }
+    _recordHistory = true;
+    _recordFinished(current.match, current.difficulty, true);
   }
 
   /// Id de la partida en curso, para el intercambio (RF-13).

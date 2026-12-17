@@ -11,6 +11,7 @@ import '../../deck_builder/domain/saved_deck.dart';
 import '../../match/presentation/match_screen.dart';
 import '../versus_providers.dart';
 import 'disconnect_overlay.dart';
+import 'trade_screen.dart';
 import 'versus_state.dart';
 
 /// Pantalla del 1 vs 1 local (RF-16, CU-04): muestra el lobby, el desafío,
@@ -47,8 +48,10 @@ class _VersusScreenState extends ConsumerState<VersusScreen> {
       VersusStage.playing || VersusStage.paused || VersusStage.trade => true,
       _ => false,
     };
+    // Con el intercambio terminado se puede salir sin preguntar.
+    final canLeave = !inMatch || (session.trade?.done ?? false);
     return PopScope(
-      canPop: !inMatch,
+      canPop: canLeave,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (await _confirmLeave(context) && context.mounted) {
@@ -60,19 +63,31 @@ class _VersusScreenState extends ConsumerState<VersusScreen> {
     );
   }
 
-  Widget _matchStage(VersusState session) => MatchScreen(
-    onContinue: () async {
-      await ref.read(versusSessionProvider.notifier).leave();
-      if (mounted) Navigator.of(context).pop();
-    },
-    overlay: session.stage == VersusStage.paused
+  Widget _matchStage(VersusState session) {
+    final paused = session.stage == VersusStage.paused;
+    final overlay = paused
         ? DisconnectOverlay(
             rivalName: session.rival?.username ?? 'your opponent',
             secondsLeft: session.pauseSecondsLeft ?? 0,
             onLeave: _leave,
           )
-        : null,
-  );
+        : null;
+    final trading =
+        session.stage == VersusStage.trade ||
+        (paused && session.stageBeforePause == VersusStage.trade);
+    if (trading) {
+      return Stack(
+        children: [
+          TradeScreen(onDone: _leave),
+          if (overlay != null) Positioned.fill(child: overlay),
+        ],
+      );
+    }
+    return MatchScreen(
+      onContinue: ref.read(versusSessionProvider.notifier).openTrade,
+      overlay: overlay,
+    );
+  }
 
   Future<void> _leave() async {
     await ref.read(versusSessionProvider.notifier).leave();

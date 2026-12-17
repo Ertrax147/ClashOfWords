@@ -10,6 +10,7 @@ import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../history/domain/match_record.dart';
 import '../../match/presentation/match_controller.dart';
+import '../domain/card_trade.dart';
 import '../domain/match_fingerprint.dart';
 import '../domain/versus_action.dart';
 import '../domain/versus_message.dart';
@@ -65,6 +66,14 @@ class VersusSession extends Notifier<VersusState> {
 
   /// Jugadas que aplicó el host, para reenviarlas al reconectarse (RF-18).
   final List<AppliedMessage> _applied = [];
+
+  /// Elección del ganador que llegó antes de que esta tablet abriera el
+  /// intercambio.
+  TradePickMessage? _pendingPick;
+
+  /// Elección que envió esta tablet como ganadora, para reenviarla si la
+  /// conexión se corta antes de la confirmación.
+  TradePickMessage? _sentPick;
 
   @override
   VersusState build() {
@@ -207,6 +216,8 @@ class VersusSession extends Notifier<VersusState> {
     final local = state.role == VersusRole.host ? Player.one : Player.two;
     _seq = 0;
     _applied.clear();
+    _pendingPick = null;
+    _sentPick = null;
     _matchId = start.matchId;
     _match.startVersus(
       catalog,
@@ -511,7 +522,18 @@ class VersusSession extends Notifier<VersusState> {
         if (reason.isNotEmpty) state = state.copyWith(notice: reason);
       case ResumeMessage():
         _onResume(message);
+      case TradePickMessage():
+        unawaited(_onTradePick(message));
+      case TradeDoneMessage():
+        unawaited(_onTradeDone());
       case CancelMessage(:final reason):
+        // Si el intercambio ya terminó, el rival solo salió: se deja el
+        // resultado a la vista.
+        if (state.trade?.done ?? false) {
+          _heartbeat?.cancel();
+          unawaited(_transport.disconnect());
+          return;
+        }
         unawaited(_endConnection(reason));
       default:
         break;
@@ -549,6 +571,12 @@ class VersusSession extends Notifier<VersusState> {
   Future<void> _pause() async {
     final stage = state.stage;
     if (stage != VersusStage.playing && stage != VersusStage.trade) return;
+    if (state.trade?.done ?? false) {
+      // Ya no queda nada en juego: basta con cortar la conexión.
+      _heartbeat?.cancel();
+      await _transport.disconnect();
+      return;
+    }
     final seconds = reconnectWindow.inSeconds;
     state = state.copyWith(
       stage: VersusStage.paused,
@@ -605,8 +633,115 @@ class VersusSession extends Notifier<VersusState> {
     _onResumedTrade();
   }
 
-  /// Hook del intercambio al reconectarse (ver la sección del intercambio).
-  void _onResumedTrade() {}
+  /// Al reconectarse durante el intercambio, el ganador reenvía su elección
+  /// si todavía no la confirmaron. El perdedor no la guarda dos veces.
+  void _onResumedTrade() {
+    final pick = _sentPick;
+    final trade = state.trade;
+    if (pick != null && trade != null && !trade.done) {
+      unawaited(_send(pick));
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Intercambio de cartas (RF-13, CU-07)
+  // ---------------------------------------------------------------------
+
+  /// La partida terminó y el estudiante pasa al intercambio.
+  void openTrade() {
+    final view = ref.read(matchControllerProvider);
+    if (view == null || view.match.phase != MatchPhase.finished) return;
+    if (state.stage != VersusStage.playing) return;
+    final options = TradeOptions.of(view.match);
+    state = state.copyWith(
+      stage: VersusStage.trade,
+      trade: TradeProgress(
+        options: options,
+        iWon: options.winner == view.localPlayer,
+      ),
+    );
+    if (state.trade!.done) _match.recordVersusResult();
+    if (_pendingPick case final pick?) {
+      _pendingPick = null;
+      unawaited(_onTradePick(pick));
+    }
+  }
+
+  /// El ganador elige quedarse [keep] y entregar [give] (`null` si solo
+  /// recibe).
+  Future<String?> submitTrade(MatchCard keep, MatchCard? give) async {
+    final trade = state.trade;
+    final view = ref.read(matchControllerProvider);
+    if (trade == null || view == null || !trade.iWon || trade.sent) {
+      return null;
+    }
+    if (!trade.options.isValidPick(keep.id, give?.id)) {
+      return trade.options.onlyReceives
+          ? 'Choose the card you keep.'
+          : 'Choose the card you keep and the card you give.';
+    }
+    final pick = TradePickMessage(keepCardId: keep.id, giveCardId: give?.id);
+    _sentPick = pick;
+    state = state.copyWith(trade: trade.copyWith(sent: true));
+    await _send(pick);
+    return null;
+  }
+
+  /// El perdedor recibe la elección del ganador, la guarda y la confirma.
+  Future<void> _onTradePick(TradePickMessage pick) async {
+    final trade = state.trade;
+    if (trade == null) {
+      // Esta tablet todavía no abrió el intercambio: se aplica al abrirlo.
+      _pendingPick = pick;
+      return;
+    }
+    if (trade.iWon) return;
+    if (trade.record != null) {
+      // Ya estaba guardada: el ganador no recibió la confirmación.
+      await _send(const TradeDoneMessage());
+      return;
+    }
+    if (!trade.options.isValidPick(pick.keepCardId, pick.giveCardId)) {
+      await _cancel('The trade could not be completed.');
+      return;
+    }
+    final record = await _saveTrade(pick);
+    state = state.copyWith(trade: trade.copyWith(record: record));
+    _match.recordVersusResult();
+    await _send(const TradeDoneMessage());
+  }
+
+  /// El ganador recibe la confirmación y guarda su lado del intercambio.
+  Future<void> _onTradeDone() async {
+    final trade = state.trade;
+    final pick = _sentPick;
+    if (trade == null || !trade.iWon || pick == null || trade.record != null) {
+      return;
+    }
+    final record = await _saveTrade(pick);
+    state = state.copyWith(trade: trade.copyWith(record: record));
+    _match.recordVersusResult();
+  }
+
+  /// Guarda el intercambio de [pick] en la tablet. API-20 todavía no
+  /// existe, así que no se envía a la nube.
+  Future<TradeRecord> _saveTrade(TradePickMessage pick) async {
+    final view = ref.read(matchControllerProvider)!;
+    final record = TradeRecord.fromPick(
+      view.match,
+      matchId: _matchId ?? '',
+      local: view.localPlayer,
+      opponent: state.rival?.username ?? 'Opponent',
+      keepId: pick.keepCardId,
+      giveId: pick.giveCardId,
+    );
+    try {
+      await ref.read(tradeRepositoryProvider)?.record(record);
+    } on Object {
+      // Si no se puede guardar, el estudiante igual ve el resultado.
+    }
+    return record;
+  }
 
   // ---------------------------------------------------------------------
   // Salir y cancelar
@@ -618,6 +753,8 @@ class VersusSession extends Notifier<VersusState> {
     _heartbeat?.cancel();
     _pauseTimer?.cancel();
     if (state.rival != null) {
+      // Después del intercambio no hay nada que cancelar, pero el aviso le
+      // dice al rival que esta tablet salió.
       await _send(const CancelMessage('Your opponent left the match.'));
     }
     await _transport.disconnect();

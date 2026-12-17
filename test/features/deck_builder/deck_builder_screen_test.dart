@@ -126,10 +126,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     // Con el filtro puesto solo quedan Initial Effects en la grilla.
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Initial Effects'),
-    );
-    expect(chip.selected, isTrue);
+    expect(find.text('Initial Effects'), findsWidgets);
   });
 
   testWidgets('the search box filters the grid by name', (tester) async {

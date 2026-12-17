@@ -75,7 +75,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   _CardType? _type;
   CardClass? _class;
   Rarity? _rarity;
-  _Show _show = _Show.all;
+  _Show _show = _Show.owned;
   String _query = '';
 
   bool _passesFilters(GameCard card, int copies) {

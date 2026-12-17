@@ -111,7 +111,8 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
               ]
             : null,
       ),
-      body: switch ((catalogState, decksState)) {
+      body: SafeArea(
+        child: switch ((catalogState, decksState)) {
         (AsyncData(value: final catalog), AsyncData(value: final decks)) =>
           _buildSetup(catalog, decks, compact),
         (AsyncError(:final error), _) ||
@@ -123,6 +124,7 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
         ),
         _ => const Center(child: CircularProgressIndicator()),
       },
+      ),
     );
   }
 

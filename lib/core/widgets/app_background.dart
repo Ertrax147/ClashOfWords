@@ -7,6 +7,9 @@ import 'game_ui.dart';
 /// brillo radial arriba, como en el Figma.
 ///
 /// Se usa como `body` de un `Scaffold` con `backgroundColor` transparente.
+///
+/// El fondo llega hasta los bordes, pero el [child] queda dentro de la zona
+/// segura: no se mete bajo la cámara, el notch ni las barras del sistema.
 class AppBackground extends StatelessWidget {
   /// Crea el fondo con su [child].
   const AppBackground({super.key, required this.child, this.embers = false});
@@ -40,7 +43,9 @@ class AppBackground extends StatelessWidget {
           ),
         ),
         child: SizedBox.expand(
-          child: embers ? EmberField(child: child) : child,
+          child: embers
+              ? EmberField(child: SafeArea(child: child))
+              : SafeArea(child: child),
         ),
       ),
     );

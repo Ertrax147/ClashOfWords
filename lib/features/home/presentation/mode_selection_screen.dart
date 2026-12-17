@@ -27,7 +27,8 @@ class ModeSelectionScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Choose mode')),
-      body: Center(
+      body: SafeArea(
+        child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: catalog.when(
@@ -61,6 +62,7 @@ class ModeSelectionScreen extends ConsumerWidget {
               );
             },
           ),
+        ),
         ),
       ),
     );

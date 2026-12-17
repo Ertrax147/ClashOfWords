@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-import 'chunky_button.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_theme.dart';
 
 /// Variante de color de un [GradientButton].
 enum GradientButtonStyle {
@@ -63,14 +65,62 @@ class GradientButton extends StatefulWidget {
 }
 
 class _GradientButtonState extends State<GradientButton> {
+  bool _hovered = false;
+  bool _focused = false;
+
   @override
   Widget build(BuildContext context) {
-    // Todos los botones del juego comparten el estilo "3D chunky".
-    return ChunkyButton(
-      onPressed: widget.onPressed,
-      secondary: widget.style == GradientButtonStyle.secondary,
-      expand: widget.expand,
-      child: widget.child,
+    final style = widget.style;
+    final enabled = widget.onPressed != null;
+    final lifted = enabled && _hovered;
+    final duration = AppMotion.of(context, AppMotion.quick);
+    final button = Opacity(
+      opacity: enabled ? 1 : 0.5,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: AppMotion.curve,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: style.colors),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: style.shadow.withValues(alpha: lifted ? 0.65 : 0.45),
+                    blurRadius: lifted ? 20 : 14,
+                    offset: Offset(0, lifted ? 7 : 5),
+                  ),
+                ]
+              : null,
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: _focused ? AppColors.textPrimary : Colors.transparent,
+            width: 3,
+          ),
+        ),
+        child: FilledButton(
+          onPressed: widget.onPressed,
+          onHover: (value) => setState(() => _hovered = value),
+          onFocusChange: (value) => setState(() => _focused = value),
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            foregroundColor: style.foreground,
+            disabledForegroundColor: style.foreground,
+            shadowColor: Colors.transparent,
+            minimumSize: Size(widget.expand ? double.infinity : 120, 56),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+            shape: const StadiumBorder(),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minTouchTarget),
+      child: button,
     );
   }
 }

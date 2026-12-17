@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:clash_of_words/app.dart';
-import 'package:clash_of_words/core/widgets/chunky_button.dart';
 import 'package:clash_of_words/features/auth/auth_providers.dart';
 import 'package:clash_of_words/features/auth/domain/app_user.dart';
 import 'package:clash_of_words/features/catalog/catalog_providers.dart';
@@ -285,7 +284,7 @@ void main() {
         find.byKey(ValueKey('menu-$label')),
       find.byTooltip('Shop'),
       find.byTooltip('Redeem code'),
-      find.widgetWithText(ChunkyButton, 'Game Rules'),
+      find.widgetWithText(FilledButton, 'Game Rules'),
       find.widgetWithText(TextButton, 'Sign out'),
     ];
     for (final button in buttons) {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/widgets/chunky_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -268,11 +267,16 @@ class _TopBar extends StatelessWidget {
           ),
           onPressed: onRedeem,
         ),
-        ChunkyButton(
+        FilledButton.icon(
           onPressed: onRules,
-          icon: Icons.menu_book,
-          secondary: true,
-          child: const Text('Game Rules'),
+          icon: const Icon(Icons.menu_book),
+          label: const Text('Game Rules'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.lavender,
+            foregroundColor: AppColors.onLavender,
+            minimumSize: const Size(minTouchTarget, minTouchTarget),
+            textStyle: Theme.of(context).textTheme.titleSmall,
+          ),
         ),
       ],
     );

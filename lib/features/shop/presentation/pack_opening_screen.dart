@@ -8,7 +8,7 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
-import '../../../core/widgets/chunky_button.dart';
+import '../../../core/widgets/game_ui.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
@@ -502,18 +502,18 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (widget.onBuyAnother != null)
-                                ChunkyButton(
+                                _GameButton(
                                   onPressed: widget.onBuyAnother,
                                   icon: Icons.add_shopping_cart_rounded,
-                                  child: const Text('Buy Another Pack'),
+                                  label: 'Buy Another Pack',
                                 ),
-                              ChunkyButton(
+                              _GameButton(
                                 onPressed: widget.onDone,
                                 icon: widget.onBuyAnother == null
                                     ? Icons.check_rounded
                                     : Icons.style_rounded,
-                                secondary: widget.onBuyAnother != null,
-                                child: Text(widget.doneLabel),
+                                label: widget.doneLabel,
+                                primary: widget.onBuyAnother == null,
                               ),
                             ],
                           ),
@@ -554,6 +554,150 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Botón de los resultados, al estilo del juego: forma biselada con
+/// degradado, brillo interior arriba, resplandor y un hundido al presionarlo.
+/// El principal es el degradado amarillo-naranjo; el secundario, un contorno
+/// lavanda sobre fondo translúcido.
+class _GameButton extends StatefulWidget {
+  const _GameButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+    this.primary = true,
+  });
+
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+  final bool primary;
+
+  @override
+  State<_GameButton> createState() => _GameButtonState();
+}
+
+class _GameButtonState extends State<_GameButton> {
+  bool _pressed = false;
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final primary = widget.primary;
+    final foreground = primary ? AppColors.onPrimary : Colors.white;
+    final glow = primary ? AppColors.primaryEnd : AppColors.accent;
+    final shape = bevelShape(
+      cut: 12,
+      line: primary ? const Color(0xFFFFE9A8) : const Color(0xCCA59BC8),
+      width: 1.6,
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: AnimatedScale(
+        scale: _pressed ? 0.95 : (_hover ? 1.03 : 1),
+        duration: const Duration(milliseconds: 120),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: glow.withValues(
+                  alpha: enabled ? (_pressed ? 0.25 : (_hover ? 0.7 : 0.5)) : 0,
+                ),
+                blurRadius: _pressed ? 8 : 22,
+                offset: Offset(0, _pressed ? 2 : 6),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: ShapeDecoration(
+                shape: shape,
+                gradient: primary
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: _pressed
+                            ? const [AppColors.primaryEnd, Color(0xFFD96A00)]
+                            : const [
+                                AppColors.primaryStart,
+                                AppColors.primaryEnd,
+                              ],
+                      )
+                    : const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x552A2054), Color(0x990F0A26)],
+                      ),
+              ),
+              child: InkWell(
+                onTap: widget.onPressed,
+                onHover: (value) => setState(() => _hover = value),
+                onHighlightChanged: (value) => setState(() => _pressed = value),
+                customBorder: shape,
+                child: Stack(
+                  children: [
+                    // Brillo interior en la mitad de arriba.
+                    Positioned(
+                      left: 6,
+                      right: 6,
+                      top: 3,
+                      height: 16,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.white.withValues(
+                                  alpha: primary ? 0.5 : 0.16,
+                                ),
+                                Colors.white.withValues(alpha: 0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 13,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(widget.icon, size: 20, color: foreground),
+                          const SizedBox(width: 10),
+                          Text(
+                            widget.label,
+                            style: TextStyle(
+                              color: foreground,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

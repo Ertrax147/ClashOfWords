@@ -116,7 +116,13 @@ class PackView3D extends StatefulWidget {
     this.sparks = false,
     this.tilt = Offset.zero,
     this.glow = AppColors.primaryStart,
+    this.hint,
   });
+
+  /// Posición de la luz que corre por la tira invitando a deslizar, de 0
+  /// (izquierda) a 1 (derecha), o `null` si no se muestra. Va dentro del
+  /// sobre, sobre la tira, para que se incline con él.
+  final double? hint;
 
   /// Alto del sobre.
   final double height;
@@ -296,10 +302,30 @@ class _PackView3DState extends State<PackView3D> {
       offset: Offset(0, stripHeight * 0.12 * tear),
       child: _bulged(bodyHeight, tilt, _layers(bodyHeight, tilt)),
     );
-    final stripArt = _bulged(
-      stripHeight,
-      tilt,
-      _foil(_packTopAsset, stripHeight, tilt),
+    // La tira es la capa de adelante: lleva un brillo en el borde de arriba
+    // y se oscurece un poco abajo, como un pliegue que sobresale del sobre.
+    final stripArt = Stack(
+      fit: StackFit.expand,
+      children: [
+        _bulged(stripHeight, tilt, _foil(_packTopAsset, stripHeight, tilt)),
+        const IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.3, 0.75, 1],
+                colors: [
+                  Color(0x73FFFFFF),
+                  Color(0x14FFFFFF),
+                  Color(0x00000000),
+                  Color(0x33000000),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
     // La parte que el dedo ya pasó se levanta alrededor del punto de rasgado
     // (con perspectiva) y la que falta sigue pegada al sobre.
@@ -444,6 +470,29 @@ class _PackView3DState extends State<PackView3D> {
                         ),
                       ),
                     ),
+                    // Pista: una luz que corre por la tira, encima de ella.
+                    if (widget.hint case final hint?)
+                      Positioned(
+                        top: stripHeight * 0.5 - 2,
+                        left: width * (0.1 + 0.7 * hint),
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 34,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              color: Colors.white.withValues(alpha: 0.9),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: glow.withValues(alpha: 0.9),
+                                  blurRadius: 12,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     // Partículas de papel en el punto de rasgado.
                     if (widget.sparks && peel > 0 && peel < 0.98)
                       Positioned.fill(
@@ -691,32 +740,13 @@ class _TearablePackState extends State<TearablePack>
                     sparks: _dragging,
                     tilt: tilt,
                     glow: widget.glow,
+                    // Pista: una luz que corre por la tira invitando a
+                    // deslizar. Se dibuja dentro del sobre, sobre la tira.
+                    hint: !_torn && !_dragging && !_hovering && _peel == 0
+                        ? _sway.value
+                        : null,
                   ),
                 ),
-                // Pista: una luz que corre por la tira invitando a deslizar.
-                if (!_torn && !_dragging && !_hovering && _peel == 0)
-                  Positioned(
-                    top: widget.height * _stripFraction * 0.5 - 2,
-                    left:
-                        widget.height * packAspect * (0.1 + 0.7 * _sway.value),
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 34,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          color: Colors.white.withValues(alpha: 0.9),
-                          boxShadow: [
-                            BoxShadow(
-                              color: widget.glow.withValues(alpha: 0.9),
-                              blurRadius: 12,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -730,14 +760,14 @@ class _TearablePackState extends State<TearablePack>
 class _TearLinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Sombra suave que separa la tira del cuerpo.
+    // Sombra que la tira proyecta sobre el cuerpo: así se lee adelante.
     canvas.drawRect(
       Rect.fromLTWH(0, 3, size.width, 11),
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x66000000), Color(0x00000000)],
+          colors: [Color(0x99000000), Color(0x00000000)],
         ).createShader(Rect.fromLTWH(0, 3, size.width, 11)),
     );
     // Marcas punteadas de la perforación.

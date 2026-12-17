@@ -10,6 +10,7 @@ import '../../deck_builder/deck_providers.dart';
 import '../../deck_builder/domain/saved_deck.dart';
 import '../../match/presentation/match_screen.dart';
 import '../versus_providers.dart';
+import 'disconnect_overlay.dart';
 import 'versus_state.dart';
 
 /// Pantalla del 1 vs 1 local (RF-16, CU-04): muestra el lobby, el desafío,
@@ -64,7 +65,19 @@ class _VersusScreenState extends ConsumerState<VersusScreen> {
       await ref.read(versusSessionProvider.notifier).leave();
       if (mounted) Navigator.of(context).pop();
     },
+    overlay: session.stage == VersusStage.paused
+        ? DisconnectOverlay(
+            rivalName: session.rival?.username ?? 'your opponent',
+            secondsLeft: session.pauseSecondsLeft ?? 0,
+            onLeave: _leave,
+          )
+        : null,
   );
+
+  Future<void> _leave() async {
+    await ref.read(versusSessionProvider.notifier).leave();
+    if (mounted) Navigator.of(context).pop();
+  }
 }
 
 /// Pregunta si el estudiante quiere salir de la partida en curso.

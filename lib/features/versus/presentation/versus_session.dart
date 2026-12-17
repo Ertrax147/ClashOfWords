@@ -30,12 +30,26 @@ class VersusSession extends Notifier<VersusState> {
   /// Tiempo que se espera la respuesta a un desafío (CU-04, 3a).
   static const challengeTimeout = Duration(seconds: 30);
 
+  /// Cada cuánto se envía un latido durante la partida (RF-18).
+  static const heartbeatInterval = Duration(seconds: 2);
+
+  /// Sin noticias del rival por este tiempo, la conexión se da por perdida.
+  static const silenceTimeout = Duration(seconds: 6);
+
+  /// Cuánto se espera que vuelva la conexión antes de cancelar (RF-18).
+  static const reconnectWindow = Duration(seconds: 60);
+
   /// Conexión con la otra tablet. Se toma al crear la sesión para poder
   /// cerrarla al descartarla.
   late VersusTransport _transport;
 
   StreamSubscription<TransportEvent>? _subscription;
   Timer? _challengeTimer;
+  Timer? _heartbeat;
+  Timer? _pauseTimer;
+
+  /// Cuándo llegó el último mensaje del rival.
+  DateTime _lastHeard = DateTime.now();
 
   /// Nombre de usuario de esta tablet.
   String _username = 'Player';
@@ -205,6 +219,7 @@ class VersusSession extends Notifier<VersusState> {
       onLocalAction: _onLocalAction,
     );
     state = state.copyWith(stage: VersusStage.playing, clear: {'message'});
+    _startHeartbeat();
   }
 
   /// El mazo de [offer] con las cartas del catálogo, o `null` si alguna no
@@ -333,6 +348,19 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   void _onPeerFound(String peerId, PeerName name) {
+    if (state.stage == VersusStage.paused) {
+      // El host vuelve a desafiar al mismo rival, que se anuncia con la
+      // marca de la partida (RF-18).
+      if (_isHost &&
+          name.username == state.rival?.username &&
+          name.matchTag == _matchTag) {
+        state = state.copyWith(target: NearbyPeer(peerId, name.username));
+        unawaited(
+          _transport.challenge(peerId, PeerName(_username).toString()),
+        );
+      }
+      return;
+    }
     // En el lobby no se muestran tablets que esperan retomar una partida.
     if (name.matchTag != null) return;
     state = state.copyWith(
@@ -345,6 +373,14 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   void _onChallenge(String peerId, PeerName name) {
+    if (state.stage == VersusStage.paused &&
+        !_isHost &&
+        name.username == state.rival?.username) {
+      // El host que se reconecta: se acepta sin preguntar (RF-18).
+      state = state.copyWith(incoming: NearbyPeer(peerId, name.username));
+      unawaited(_transport.answerChallenge(peerId, accept: true));
+      return;
+    }
     if (state.stage != VersusStage.searching) {
       // Ya está desafiando o jugando: el otro desafío se rechaza.
       unawaited(_transport.answerChallenge(peerId, accept: false));
@@ -358,6 +394,10 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   void _onConnected(String peerId) {
+    if (state.stage == VersusStage.paused) {
+      _onReconnected(peerId);
+      return;
+    }
     final (role, peer) = switch (state.stage) {
       VersusStage.challenging when state.target?.id == peerId => (
         VersusRole.host,
@@ -386,6 +426,18 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   void _onConnectionFailed(String peerId, {required bool rejected}) {
+    if (state.stage == VersusStage.paused && _isHost) {
+      // Al reconectarse, el host reintenta mientras dure la pausa.
+      Timer(const Duration(seconds: 2), () {
+        final target = state.target;
+        if (state.stage == VersusStage.paused && target != null) {
+          unawaited(
+            _transport.challenge(target.id, PeerName(_username).toString()),
+          );
+        }
+      });
+      return;
+    }
     if (state.stage != VersusStage.challenging ||
         state.target?.id != peerId) {
       return;
@@ -402,13 +454,23 @@ class VersusSession extends Notifier<VersusState> {
 
   void _onDisconnected(String peerId) {
     if (peerId != state.rival?.id) return;
-    if (state.stage == VersusStage.deckSelection) {
-      unawaited(_backToLobby('The connection was lost. Try again.'));
+    switch (state.stage) {
+      case VersusStage.deckSelection:
+        unawaited(_backToLobby('The connection was lost. Try again.'));
+      case VersusStage.playing || VersusStage.trade:
+        unawaited(_pause());
+      default:
+        break;
     }
   }
 
   void _onMessage(VersusMessage message) {
+    _lastHeard = DateTime.now();
     switch (message) {
+      case PingMessage():
+        unawaited(_send(const PongMessage()));
+      case PongMessage():
+        break;
       case HelloMessage(:final username, :final protocolVersion):
         if (protocolVersion != versusProtocolVersion) {
           unawaited(
@@ -457,12 +519,104 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   // ---------------------------------------------------------------------
+  // Desconexión (RF-18)
+  // ---------------------------------------------------------------------
+
+  /// Marca de la partida con que el cliente se anuncia al reconectarse.
+  String? get _matchTag {
+    final id = _matchId;
+    return id == null ? null : PeerName.tagOf(id);
+  }
+
+  /// Envía latidos y, si el rival deja de responder, pausa la partida.
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _lastHeard = DateTime.now();
+    _heartbeat = Timer.periodic(heartbeatInterval, (_) {
+      final stage = state.stage;
+      if (stage != VersusStage.playing && stage != VersusStage.trade) return;
+      if (DateTime.now().difference(_lastHeard) > silenceTimeout) {
+        unawaited(_pause());
+      } else {
+        unawaited(_send(const PingMessage()));
+      }
+    });
+  }
+
+  /// Se perdió la conexión: la partida se pausa en las dos tablets y cada
+  /// una busca a la otra durante [reconnectWindow]. El host vuelve a
+  /// desafiar al cliente, que se anuncia con la marca de la partida.
+  Future<void> _pause() async {
+    final stage = state.stage;
+    if (stage != VersusStage.playing && stage != VersusStage.trade) return;
+    final seconds = reconnectWindow.inSeconds;
+    state = state.copyWith(
+      stage: VersusStage.paused,
+      stageBeforePause: stage,
+      pauseSecondsLeft: seconds,
+    );
+    _pauseTimer?.cancel();
+    _pauseTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final left = (state.pauseSecondsLeft ?? 0) - 1;
+      if (left <= 0) {
+        timer.cancel();
+        unawaited(
+          _endConnection(
+            'The connection was lost for more than '
+            '${reconnectWindow.inSeconds} seconds. The match was cancelled '
+            'without a trade or a result.',
+          ),
+        );
+        return;
+      }
+      state = state.copyWith(pauseSecondsLeft: left);
+    });
+    // La conexión vieja puede seguir abierta sin responder: se corta y se
+    // vuelve a buscar.
+    await _transport.disconnect();
+    if (state.stage != VersusStage.paused) return;
+    final name = _isHost
+        ? PeerName(_username)
+        : PeerName(_username, _matchTag);
+    try {
+      await _transport.startSearching(name.toString());
+    } on Object {
+      // Se reintenta solo si el estudiante sale y vuelve a entrar; mientras,
+      // corre la cuenta regresiva.
+    }
+  }
+
+  /// Volvió la conexión con [peerId]: la partida sigue desde el mismo
+  /// estado. El cliente pide las jugadas que se perdió.
+  void _onReconnected(String peerId) {
+    final rival = state.rival;
+    if (rival == null) return;
+    _pauseTimer?.cancel();
+    unawaited(_transport.stopSearching());
+    _lastHeard = DateTime.now();
+    state = state.copyWith(
+      stage: state.stageBeforePause ?? VersusStage.playing,
+      rival: NearbyPeer(peerId, rival.username),
+      clear: {'pause', 'target', 'incoming'},
+    );
+    if (!_isHost) {
+      unawaited(_send(ResumeMessage(matchId: _matchId ?? '', lastSeq: _seq)));
+    }
+    _onResumedTrade();
+  }
+
+  /// Hook del intercambio al reconectarse (ver la sección del intercambio).
+  void _onResumedTrade() {}
+
+  // ---------------------------------------------------------------------
   // Salir y cancelar
   // ---------------------------------------------------------------------
 
   /// El estudiante sale del 1 vs 1. Si hay una partida, se cancela sin
   /// intercambio ni registro.
   Future<void> leave() async {
+    _heartbeat?.cancel();
+    _pauseTimer?.cancel();
     if (state.rival != null) {
       await _send(const CancelMessage('Your opponent left the match.'));
     }
@@ -480,6 +634,8 @@ class VersusSession extends Notifier<VersusState> {
   /// Corta la conexión y muestra [reason].
   Future<void> _endConnection(String reason) async {
     _challengeTimer?.cancel();
+    _heartbeat?.cancel();
+    _pauseTimer?.cancel();
     await _transport.disconnect();
     _match.endVersus();
     state = VersusState(stage: VersusStage.cancelled, message: reason);
@@ -497,6 +653,8 @@ class VersusSession extends Notifier<VersusState> {
 
   void _close() {
     _challengeTimer?.cancel();
+    _heartbeat?.cancel();
+    _pauseTimer?.cancel();
     unawaited(_subscription?.cancel());
     unawaited(_transport.disconnect());
   }

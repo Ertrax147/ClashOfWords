@@ -96,6 +96,10 @@ class SupabaseAuthRepository implements AuthRepository {
               displayName: prof['nombre_usuario'] as String,
             );
           }
+        } on Object {
+          // Ignorar: un estudiante puede no tener permiso de lectura en profesor.
+        }
+        try {
           final est = await _supabase
               .from('estudiante')
               .select('id, nombre_usuario, curso_id, activo')
@@ -109,12 +113,7 @@ class SupabaseAuthRepository implements AuthRepository {
             );
           }
         } on Object {
-          final meta = session.user.userMetadata;
-          final fallbackName =
-              (meta?['nombre_usuario'] as String?) ??
-              session.user.email ??
-              'Teacher';
-          return Teacher(id: session.user.id, displayName: fallbackName);
+          return _localFallback.restoreSession();
         }
       }
     }

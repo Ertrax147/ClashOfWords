@@ -91,6 +91,28 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
   void initState() {
     super.initState();
     _nameController.text = ref.read(deckBuilderProvider).name;
+    Future.microtask(_loadInitialDeckIfEmpty);
+  }
+
+  Future<void> _loadInitialDeckIfEmpty() async {
+    final current = ref.read(deckBuilderProvider);
+    if (current.copies.isNotEmpty || current.initialEffectId != null) return;
+    final repository = ref.read(deckRepositoryProvider);
+    final decks = await repository.loadAll();
+    if (!mounted || decks.isEmpty) return;
+    final activeId = await repository.loadActiveId();
+    final target = activeId == null
+        ? decks.last
+        : decks.firstWhere(
+            (d) => d.id == activeId,
+            orElse: () => decks.last,
+          );
+    if (!mounted) return;
+    final afterAwait = ref.read(deckBuilderProvider);
+    if (afterAwait.copies.isNotEmpty || afterAwait.initialEffectId != null) {
+      return;
+    }
+    ref.read(deckBuilderProvider.notifier).load(target);
   }
 
   @override
@@ -180,9 +202,9 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final repository = ref.read(deckRepositoryProvider);
     try {
       await repository.save(named);
-      // El primer mazo guardado pasa a ser el mazo activo, para jugar con él.
-      final becameActive = await repository.loadActiveId() == null;
-      if (becameActive) await repository.saveActiveId(named.id);
+      final previousActiveId = await repository.loadActiveId();
+      final becameActive = previousActiveId != named.id;
+      await repository.saveActiveId(named.id);
       ref.invalidate(savedDecksProvider);
       ref.invalidate(activeDeckIdProvider);
       if (!mounted) return;

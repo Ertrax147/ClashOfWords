@@ -106,12 +106,20 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
     _pointer = Offset.zero;
   });
 
+  /// Voz del dispositivo. Se guarda al abrir el visor porque en [dispose] ya
+  /// no se puede leer un provider.
+  late final CardSpeaker _speaker;
+
+  @override
+  void initState() {
+    super.initState();
+    _speaker = ref.read(cardSpeakerProvider);
+  }
+
   @override
   void dispose() {
     // Corta la lectura al cerrar el visor.
-    if (widget.speakText != null) {
-      ref.read(cardSpeakerProvider).stop();
-    }
+    if (widget.speakText != null) _speaker.stop();
     super.dispose();
   }
 
@@ -217,8 +225,7 @@ class _CardInspectorState extends ConsumerState<_CardInspector> {
               if (widget.speakText != null) ...[
                 GradientButton(
                   expand: false,
-                  onPressed: () =>
-                      ref.read(cardSpeakerProvider).speak(widget.speakText!),
+                  onPressed: () => _speaker.speak(widget.speakText!),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

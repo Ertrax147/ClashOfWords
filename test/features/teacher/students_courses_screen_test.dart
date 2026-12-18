@@ -1,4 +1,7 @@
 import 'package:clash_of_words/features/auth/data/local_auth_repository.dart';
+import 'package:clash_of_words/features/catalog/catalog_providers.dart';
+import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
+import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/teacher/courses/data/local_roster_repository.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/course.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart';
@@ -99,11 +102,13 @@ void main() {
 
   late LocalAuthRepository auth;
   late LocalRosterRepository roster;
+  late CardCatalog catalog;
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     auth = const LocalAuthRepository(teacherPin: '');
     roster = LocalRosterRepository(authRepository: auth);
+    catalog = await AssetCatalogRepository().loadCatalog();
   });
 
   Future<void> pumpScreen(
@@ -115,6 +120,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          catalogProvider.overrideWith((ref) => catalog),
           rosterRepositoryProvider.overrideWith((ref) => repository ?? roster),
           studentProgressRepositoryProvider.overrideWith(
             (ref) async => _FixedProgress(),
@@ -357,9 +363,10 @@ void main() {
       await tester.tap(find.byTooltip('View ana'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Coins'), findsOneWidget);
+      expect(find.text('Coins: '), findsOneWidget);
       expect(find.text('250'), findsOneWidget);
-      expect(find.text('Different cards'), findsOneWidget);
+      expect(find.text('Cards: '), findsOneWidget);
+      expect(find.text('22'), findsOneWidget);
     });
 
     testWidgets('Delete asks first and then removes the student', (

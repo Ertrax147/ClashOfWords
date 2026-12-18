@@ -33,6 +33,24 @@ class PlayerStats {
     );
   }
 
+  /// Crea el resumen con los totales ya calculados, por ejemplo los que
+  /// entrega el servidor (API-27, API-28).
+  const PlayerStats.fromTotals({
+    required String username,
+    required int wins,
+    required int losses,
+    required int draws,
+    required int vsSystem,
+    DateTime? lastPlayedAt,
+  }) : this._(
+         username: username,
+         wins: wins,
+         losses: losses,
+         draws: draws,
+         vsSystem: vsSystem,
+         lastPlayedAt: lastPlayedAt,
+       );
+
   const PlayerStats._({
     required this.username,
     required this.wins,

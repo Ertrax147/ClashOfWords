@@ -33,7 +33,16 @@ import 'widgets/zone_keys.dart';
 class MatchScreen extends ConsumerWidget {
   /// Crea la pantalla. La partida ya debe estar empezada en
   /// [matchControllerProvider].
-  const MatchScreen({super.key});
+  ///
+  /// En 1 vs 1, [onContinue] lleva al intercambio cuando la partida termina
+  /// y [overlay] se dibuja encima de todo (el aviso de desconexión, RF-18).
+  const MatchScreen({super.key, this.onContinue, this.overlay});
+
+  /// Qué hacer al terminar una partida 1 vs 1, o `null` contra el sistema.
+  final VoidCallback? onContinue;
+
+  /// Capa encima de la partida, o `null`.
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,7 +87,11 @@ class MatchScreen extends ConsumerWidget {
                         ),
                         SizedBox(
                           width: panelWidth,
-                          child: _SidePanel(view: view, cardHeight: cardHeight),
+                          child: _SidePanel(
+                            view: view,
+                            cardHeight: cardHeight,
+                            onContinue: onContinue,
+                          ),
                         ),
                       ],
                     );
@@ -113,6 +126,7 @@ class MatchScreen extends ConsumerWidget {
               Positioned.fill(
                 child: CommitmentOverlay(
                   match: view.match,
+                  player: view.localPlayer,
                   catalog: view.catalog,
                   onUse: (choice) {
                     final error = ref
@@ -125,6 +139,7 @@ class MatchScreen extends ConsumerWidget {
                       .declineCommitment,
                 ),
               ),
+            if (overlay case final overlay?) Positioned.fill(child: overlay),
           ],
         ),
       ),
@@ -190,8 +205,10 @@ const _textColor = Colors.white;
 const _mutedColor = Colors.white70;
 const _shadow = [Shadow(blurRadius: 4, color: Colors.black)];
 
-/// Color de los espacios vacíos de [player]: el suyo, más tenue.
-Color _slotColor(Player player) => playerColor(player).withValues(alpha: 0.6);
+/// Color de los espacios vacíos de [player]: el suyo, más tenue. [local] es
+/// el jugador de esta tablet.
+Color _slotColor(Player player, Player local) =>
+    playerColor(player, local: local).withValues(alpha: 0.6);
 
 /// Columna izquierda: el Trophy Stack del rival arriba y el del estudiante
 /// abajo.
@@ -212,20 +229,26 @@ class _TrophyColumn extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           ZoneMarker(
-            zone: const Zone(systemPlayer, ZoneKind.trophy),
+            zone: Zone(view.rivalPlayer, ZoneKind.trophy),
             child: TrophyFan(
               title: "Opponent's\nTrophy Stack",
-              cards: _shown(view, view.match.area(systemPlayer).trophyStack),
+              cards: _shown(
+                view,
+                view.match.area(view.rivalPlayer).trophyStack,
+              ),
               catalog: view.catalog,
               cardHeight: cardHeight,
               color: systemColor,
             ),
           ),
           ZoneMarker(
-            zone: const Zone(humanPlayer, ZoneKind.trophy),
+            zone: Zone(view.localPlayer, ZoneKind.trophy),
             child: TrophyFan(
               title: 'Trophy Stack',
-              cards: _shown(view, view.match.area(humanPlayer).trophyStack),
+              cards: _shown(
+                view,
+                view.match.area(view.localPlayer).trophyStack,
+              ),
               catalog: view.catalog,
               cardHeight: cardHeight,
               titleOnTop: true,
@@ -257,9 +280,9 @@ class _Board extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _outerRow(systemPlayer),
+        _outerRow(view.rivalPlayer),
         SizedBox(height: gap),
-        _innerRow(systemPlayer),
+        _innerRow(view.rivalPlayer),
         SizedBox(
           height: middleStrip,
           width: _boardWidth,
@@ -268,9 +291,9 @@ class _Board extends StatelessWidget {
             child: FittedBox(fit: BoxFit.scaleDown, child: _middleText()),
           ),
         ),
-        _innerRow(humanPlayer),
+        _innerRow(view.localPlayer),
         SizedBox(height: gap),
-        _outerRow(humanPlayer),
+        _outerRow(view.localPlayer),
       ],
     );
   }
@@ -291,7 +314,7 @@ class _Board extends StatelessWidget {
               cards: _shown(view, area.discardStack),
               catalog: view.catalog,
               height: cardHeight,
-              color: playerColor(player),
+              color: playerColor(player, local: view.localPlayer),
             ),
           ),
         ),
@@ -301,7 +324,7 @@ class _Board extends StatelessWidget {
             child: DeckPile(
               count: area.deck.length + view.pendingFromDeck(player),
               height: cardHeight,
-              color: playerColor(player),
+              color: playerColor(player, local: view.localPlayer),
             ),
           ),
         ),
@@ -349,7 +372,7 @@ class _Board extends StatelessWidget {
                       height: cardHeight,
                       label: 'Effects',
                       icon: Icons.auto_awesome_outlined,
-                      color: _slotColor(player),
+                      color: _slotColor(player, view.localPlayer),
                     ),
                   )
                 : _EffectsFan(
@@ -395,13 +418,14 @@ class _Board extends StatelessWidget {
         // resultado sea igual al anterior.
         key: ValueKey(view.log.where(isClashHeader).length),
         result: result,
+        local: view.localPlayer,
       );
     }
     // Al terminar la partida se explica por qué terminó.
     final text = view.animating
         ? ''
         : match.phase == MatchPhase.finished
-        ? endReasonText(match)
+        ? endReasonText(match, local: view.localPlayer)
         : match.hasPendingTie
         ? 'Tie pending: $tied cards wait for the next Clash'
         : '';
@@ -508,7 +532,7 @@ class _CreatureSlot extends StatelessWidget {
                     height: height,
                     label: 'Creature',
                     icon: Icons.pets_outlined,
-                    color: _slotColor(player),
+                    color: _slotColor(player, view.localPlayer),
                   )
                 : SizedBox(
                     height: height,
@@ -533,7 +557,10 @@ class _CreatureSlot extends StatelessWidget {
                             card: inPlay.creature.card,
                             catalog: view.catalog,
                             height: height,
-                            borderColor: playerColor(player),
+                            borderColor: playerColor(
+                              player,
+                              local: view.localPlayer,
+                            ),
                           ),
                         ),
                       ],
@@ -550,7 +577,7 @@ class _CreatureSlot extends StatelessWidget {
                   Text(
                     'Power ${stats.power}',
                     style: TextStyle(
-                      color: playerColor(player),
+                      color: playerColor(player, local: view.localPlayer),
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
                       shadows: _shadow,
@@ -663,10 +690,17 @@ class _TiedPile extends StatelessWidget {
 /// según el registro: cerrado, se lo lleva la Hand, que crece; abierto, lo
 /// ocupa el registro y la Hand vuelve a su tamaño normal.
 class _SidePanel extends ConsumerStatefulWidget {
-  const _SidePanel({required this.view, required this.cardHeight});
+  const _SidePanel({
+    required this.view,
+    required this.cardHeight,
+    this.onContinue,
+  });
 
   final MatchViewState view;
   final double cardHeight;
+
+  /// En 1 vs 1, lleva al intercambio al terminar la partida.
+  final VoidCallback? onContinue;
 
   @override
   ConsumerState<_SidePanel> createState() => _SidePanelState();
@@ -692,11 +726,38 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     // registro tengan espacio.
     final compact = context.isCompactHeight;
 
+    final rival = view.rivalName ?? 'Your opponent';
+    final localReady = view.ready.contains(view.localPlayer);
+    final rivalReady = view.ready.contains(view.rivalPlayer);
     final (
       String hint,
       String label,
       VoidCallback? onPressed,
     ) = switch (match.phase) {
+      // En 1 vs 1 cada uno avisa que terminó de jugar cartas; el Clash se
+      // resuelve cuando los dos están listos (RF-17).
+      MatchPhase.play when view.isVersus && localReady => (
+        'Waiting for $rival to be ready…',
+        'Waiting…',
+        null,
+      ),
+      MatchPhase.play when view.isVersus => (
+        rivalReady
+            ? '$rival is ready. Play cards from your hand, then press Ready.'
+            : 'Play cards from your hand, then press Ready.',
+        'Ready',
+        controller.clash,
+      ),
+      MatchPhase.afterClash when view.isVersus && !view.awaitingCommitment => (
+        '$rival lost the Clash and decides if they use Commitment.',
+        'Waiting…',
+        null,
+      ),
+      MatchPhase.finished when view.isVersus => (
+        _finalText(match),
+        'Continue',
+        widget.onContinue,
+      ),
       MatchPhase.reveal => (
         'Reveal the next Creatures.',
         'Reveal',
@@ -766,12 +827,12 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
             ),
             child: Text(label, style: TextStyle(fontSize: compact ? 15 : 18)),
           ),
-          if (match.activeKindOf(humanPlayer) != null &&
+          if (match.activeKindOf(view.localPlayer) != null &&
               match.phase != MatchPhase.finished) ...[
             SizedBox(height: compact ? 4 : 6),
             _AbilityButton(view: view, compact: compact),
           ],
-          if (match.phase == MatchPhase.finished)
+          if (match.phase == MatchPhase.finished && !view.isVersus)
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Back to menu'),
@@ -849,10 +910,10 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
   /// Hand del rival, chica y sin interacción. Con [collapsible], un toque en
   /// el título la pliega o la despliega.
   Widget _opponentHand({required double height, bool collapsible = false}) {
-    final hand = _handOf(systemPlayer);
+    final hand = _handOf(view.rivalPlayer);
     final open = !collapsible || _opponentOpen;
     final fan = ZoneMarker(
-      zone: const Zone(systemPlayer, ZoneKind.hand),
+      zone: Zone(view.rivalPlayer, ZoneKind.hand),
       child: HandFan(cards: hand, catalog: view.catalog, cardHeight: height),
     );
     return Column(
@@ -872,13 +933,16 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
                     Expanded(
                       child: _handTitle(
                         "Opponent's hand",
-                        systemPlayer,
+                        view.rivalPlayer,
                         hand.length,
                       ),
                     ),
                     Icon(
                       open ? Icons.expand_less : Icons.expand_more,
-                      color: playerColor(systemPlayer),
+                      color: playerColor(
+                        view.rivalPlayer,
+                        local: view.localPlayer,
+                      ),
                       size: 20,
                     ),
                   ],
@@ -887,7 +951,7 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
             ),
           )
         else
-          _handTitle("Opponent's hand", systemPlayer, hand.length),
+          _handTitle("Opponent's hand", view.rivalPlayer, hand.length),
         if (open) ...[const SizedBox(height: 4), fan],
         // Plegada, la zona sigue en el árbol (sin ocupar espacio) para que
         // las cartas que viajan a la mano del rival tengan a dónde llegar.
@@ -903,15 +967,15 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     required bool interactive,
   }) {
     final match = view.match;
-    final hand = _handOf(humanPlayer);
+    final hand = _handOf(view.localPlayer);
     return (height) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _handTitle(title, humanPlayer, hand.length),
+        _handTitle(title, view.localPlayer, hand.length),
         const SizedBox(height: 4),
         ZoneMarker(
-          zone: const Zone(humanPlayer, ZoneKind.hand),
+          zone: Zone(view.localPlayer, ZoneKind.hand),
           child: HandFan(
             cards: hand,
             catalog: view.catalog,
@@ -932,17 +996,20 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
   Widget _handTitle(String title, Player player, int count) => Text(
     '$title ($count)',
     style: TextStyle(
-      color: playerColor(player),
+      color: playerColor(player, local: view.localPlayer),
       fontSize: 14,
       fontWeight: FontWeight.bold,
     ),
   );
 
-  bool _isPlayable(GameMatch match, MatchCard card) => switch (card) {
-    MatchCard<Item>() => match.checkEquipItem(humanPlayer, card) == null,
-    MatchCard<Effect>() => match.checkPlayEffect(humanPlayer, card) == null,
-    _ => false,
-  };
+  bool _isPlayable(GameMatch match, MatchCard card) {
+    final local = view.localPlayer;
+    return switch (card) {
+      MatchCard<Item>() => match.checkEquipItem(local, card) == null,
+      MatchCard<Effect>() => match.checkPlayEffect(local, card) == null,
+      _ => false,
+    };
+  }
 
   void _play(BuildContext context, WidgetRef ref, MatchCard card) {
     final error = ref.read(matchControllerProvider.notifier).playCard(card);
@@ -951,13 +1018,16 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
 
   String _finalText(GameMatch match) {
     final result = match.result;
-    final outcome = switch (result.winner) {
-      null => "It's a draw!",
-      humanPlayer => 'You win!',
-      _ => 'You lose.',
-    };
-    return '$outcome Trophies: ${result.trophiesOfOne} - '
-        '${result.trophiesOfTwo}';
+    final local = view.localPlayer;
+    final outcome = result.winner == null
+        ? "It's a draw!"
+        : result.winner == local
+        ? 'You win!'
+        : 'You lose.';
+    final (mine, theirs) = local == Player.one
+        ? (result.trophiesOfOne, result.trophiesOfTwo)
+        : (result.trophiesOfTwo, result.trophiesOfOne);
+    return '$outcome Trophies: $mine - $theirs';
   }
 }
 
@@ -983,12 +1053,12 @@ class _AbilityButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final match = view.match;
-    final kind = match.activeKindOf(humanPlayer)!;
+    final kind = match.activeKindOf(view.localPlayer)!;
     final name = initialEffectName(kind);
-    final used = match.hasUsedActive(humanPlayer);
+    final used = match.hasUsedActive(view.localPlayer);
     final isCommitment = kind == InitialEffectKind.commitment;
     final enabled =
-        !isCommitment && match.checkUseInitialEffect(humanPlayer) == null;
+        !isCommitment && match.checkUseInitialEffect(view.localPlayer) == null;
     final label = used
         ? '$name (used)'
         : isCommitment
@@ -1009,8 +1079,8 @@ class _AbilityButton extends ConsumerWidget {
 
   Future<void> _press(BuildContext context, WidgetRef ref) async {
     final match = view.match;
-    final kind = match.activeKindOf(humanPlayer)!;
-    if (match.hasUsedActive(humanPlayer)) {
+    final kind = match.activeKindOf(view.localPlayer)!;
+    if (match.hasUsedActive(view.localPlayer)) {
       _showMessage(context, explain(InvalidPlayReason.alreadyUsed));
       return;
     }
@@ -1018,7 +1088,7 @@ class _AbilityButton extends ConsumerWidget {
       _showMessage(context, 'You can use Commitment after you lose a Clash.');
       return;
     }
-    final reason = match.checkUseInitialEffect(humanPlayer);
+    final reason = match.checkUseInitialEffect(view.localPlayer);
     if (reason != null) {
       _showMessage(context, explain(reason));
       return;
@@ -1031,14 +1101,14 @@ class _AbilityButton extends ConsumerWidget {
       case InitialEffectKind.honesty:
         choice = await reorderCards(
           context,
-          cards: match.honestyCards(humanPlayer),
+          cards: match.honestyCards(view.localPlayer),
           catalog: view.catalog,
         );
       default:
         final card = await pickCard(
           context,
           kind: kind,
-          cards: match.activeOptions(humanPlayer),
+          cards: match.activeOptions(view.localPlayer),
           catalog: view.catalog,
         );
         choice = card == null ? null : CardChoice(card);

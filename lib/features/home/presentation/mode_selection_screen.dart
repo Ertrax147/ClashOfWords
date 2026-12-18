@@ -8,9 +8,10 @@ import '../../deck_builder/deck_providers.dart';
 import '../../deck_builder/domain/saved_deck.dart';
 import '../../match/presentation/match_controller.dart';
 import '../../match/presentation/match_screen.dart';
+import '../../versus/presentation/versus_screen.dart';
 
 /// Elige contra quién jugar: el sistema, en dos niveles, o 1 vs 1 local
-/// (RF-15, RF-16). El 1 vs 1 todavía no está implementado.
+/// (RF-15, RF-16).
 class ModeSelectionScreen extends ConsumerWidget {
   /// Crea la pantalla.
   const ModeSelectionScreen({super.key});
@@ -114,14 +115,15 @@ class ModeSelectionScreen extends ConsumerWidget {
           onPressed: () => playVsSystem(OpponentDifficulty.normal),
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(
+        // Dos tablets cercanas, sin internet (RF-16, CU-04). El mazo se
+        // confirma en el lobby, después de conectarse.
+        FilledButton.icon(
           icon: const Icon(Icons.people_outline),
-          label: const Text('1 vs 1 (Coming soon)'),
-          style: OutlinedButton.styleFrom(
-            padding: padding,
-            textStyle: textStyle,
-          ),
-          onPressed: null,
+          label: const Text('1 vs 1 Local'),
+          style: FilledButton.styleFrom(padding: padding, textStyle: textStyle),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const VersusScreen())),
         ),
       ],
     );

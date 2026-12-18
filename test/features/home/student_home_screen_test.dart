@@ -156,13 +156,13 @@ void main() {
 
     expect(find.text('Play vs System (Easy)'), findsOneWidget);
     expect(find.text('Play vs System (Normal)'), findsOneWidget);
-    final oneVsOne = tester.widget<OutlinedButton>(
+    final oneVsOne = tester.widget<ButtonStyleButton>(
       find.ancestor(
-        of: find.text('1 vs 1 (Coming soon)'),
-        matching: find.byType(OutlinedButton),
+        of: find.text('1 vs 1 Local'),
+        matching: find.bySubtype<ButtonStyleButton>(),
       ),
     );
-    expect(oneVsOne.onPressed, isNull);
+    expect(oneVsOne.onPressed, isNotNull);
   });
 
   testWidgets('Play vs System (Normal) starts a match against the system', (

@@ -1,14 +1,26 @@
+// API-11 · POST /mi/mazo-inicial
+// Entrega el mazo inicial una sola vez por estudiante (RF-11): suma las
+// cartas a su colección y registra su obtención con origen 'mazo_inicial'.
+//
+// La tablet arma el mazo con el motor (21 cartas acordes a las Class de sus
+// Creatures, más un Initial Effect) y lo manda en el cuerpo:
+//   { initial_effect_id, cartas: [{ carta_id, cantidad }], mazo_id?, nombre? }
+// El servidor valida las reglas del mazo y lo guarda en una transacción. Si
+// llega mazo_id (UUID), también crea el mazo activo. Sin cuerpo, arma un
+// mazo de respaldo al azar. Si ya se entregó, responde ya_entregado: true.
 import { corsHeaders } from "../_shared/cors.ts";
 import { crearClienteAdmin, crearClienteUsuario } from "../_shared/clientes.ts";
 import { respuestaError, respuestaJson } from "../_shared/errores.ts";
+import {
+  CartaCatalogoMazo,
+  CartaMazoInicial,
+  mazoDeRespaldo,
+  validarMazoInicial,
+} from "../_shared/mazo_inicial.ts";
 
-interface CartaCatalogo {
-  id: string;
-  nombre: string;
-  tipo: string;
-  rareza: string;
-  power: number | null;
-  imagen_url: string;
+function esUuid(valor: unknown): valor is string {
+  return typeof valor === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -33,118 +45,102 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const estudianteId = userData.user.id;
   const supabaseAdmin = crearClienteAdmin();
 
-  // 1. Verificar estudiante activo
+  // 1. Verificar estudiante activo y si ya recibió su mazo
   const { data: estudiante, error: estError } = await supabaseAdmin
     .from("estudiante")
-    .select("id, activo")
+    .select("id, activo, mazo_inicial_entregado")
     .eq("id", estudianteId)
     .maybeSingle();
 
   if (estError || !estudiante || !estudiante.activo) {
     return respuestaError(403, "FORBIDDEN", "Cuenta de estudiante no válida o inactiva.");
   }
-
-  // 2. Idempotencia: si ya tiene un mazo, no volver a entregar
-  const { data: mazoExistente } = await supabaseAdmin
-    .from("mazo")
-    .select("id, nombre, initial_effect_id, activo")
-    .eq("estudiante_id", estudianteId)
-    .limit(1)
-    .maybeSingle();
-
-  if (mazoExistente) {
-    return respuestaJson({
-      ya_entregado: true,
-      mazo: mazoExistente,
-    });
+  if (estudiante.mazo_inicial_entregado) {
+    return respuestaJson({ ya_entregado: true });
   }
 
-  // 3. Buscar initial_effect activo
-  const { data: initialEffect } = await supabaseAdmin
-    .from("carta")
-    .select("id, nombre, tipo, rareza, power, imagen_url")
-    .eq("activa", true)
-    .eq("tipo", "initial_effect")
-    .limit(1)
-    .maybeSingle();
+  // 2. Cuerpo opcional
+  let body: Record<string, unknown> = {};
+  try {
+    const leido = await req.json();
+    if (leido && typeof leido === "object" && !Array.isArray(leido)) body = leido;
+  } catch {
+    // Sin cuerpo: se arma el mazo de respaldo.
+  }
 
-  if (!initialEffect) {
+  // 3. Catálogo para validar
+  const { data: catalogo, error: catError } = await supabaseAdmin
+    .from("carta")
+    .select("id, tipo, activa");
+  if (catError || !catalogo || catalogo.length === 0) {
+    return respuestaError(503, "SERVICE_UNAVAILABLE", "No hay cartas en el catálogo.");
+  }
+  const catalogoPorId = new Map(
+    (catalogo as CartaCatalogoMazo[]).map((c) => [c.id, c]),
+  );
+
+  let cartas: CartaMazoInicial[];
+  let initialEffectId: string;
+  if (body.cartas === undefined) {
+    const respaldo = mazoDeRespaldo(catalogo as CartaCatalogoMazo[]);
+    if (!respaldo) {
+      return respuestaError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "No hay cartas suficientes para el mazo inicial.",
+      );
+    }
+    cartas = respaldo.cartas;
+    initialEffectId = respaldo.initialEffectId;
+  } else {
+    const validado = validarMazoInicial(body.cartas, body.initial_effect_id, catalogoPorId);
+    if (!validado.ok) {
+      const status = validado.regla === "VALIDATION_ERROR" ? 400 : 422;
+      return respuestaError(
+        status,
+        status === 400 ? "VALIDATION_ERROR" : "DECK_RULE_VIOLATION",
+        validado.mensaje,
+        { regla: validado.regla },
+      );
+    }
+    cartas = validado.cartas;
+    initialEffectId = body.initial_effect_id as string;
+  }
+
+  const mazoId = esUuid(body.mazo_id) ? body.mazo_id.toLowerCase() : null;
+  const nombre = typeof body.nombre === "string" ? body.nombre : "Starter deck";
+
+  // 4. Guardar todo en una transacción
+  const { data: entregado, error: rpcError } = await supabaseAdmin.rpc(
+    "entregar_mazo_inicial",
+    {
+      p_estudiante_id: estudianteId,
+      p_initial_effect_id: initialEffectId,
+      p_cartas: cartas,
+      p_mazo_id: mazoId,
+      p_nombre: nombre,
+    },
+  );
+
+  if (rpcError) {
     return respuestaError(
-      503,
-      "SERVICE_UNAVAILABLE",
-      "No hay una carta initial_effect activa en el catálogo.",
+      500,
+      "INTERNAL_ERROR",
+      "No se pudo entregar el mazo inicial.",
+      { motivo: rpcError.message },
     );
   }
-
-  // 4. Buscar hasta 10 cartas activas (excluyendo initial_effect)
-  const { data: cartasBase } = await supabaseAdmin
-    .from("carta")
-    .select("id, nombre, tipo, rareza, power, imagen_url")
-    .eq("activa", true)
-    .neq("tipo", "initial_effect")
-    .order("rareza", { ascending: true })
-    .limit(10);
-
-  const seleccion = (cartasBase ?? []) as CartaCatalogo[];
-  if (seleccion.length === 0) {
-    return respuestaError(
-      503,
-      "SERVICE_UNAVAILABLE",
-      "No hay cartas disponibles para el mazo inicial.",
-    );
+  if (entregado === false) {
+    // Otra petición lo entregó al mismo tiempo.
+    return respuestaJson({ ya_entregado: true });
   }
-
-  // 5. Crear el mazo activo
-  const mazoId = crypto.randomUUID();
-  const { data: mazoCreado, error: mazoError } = await supabaseAdmin
-    .from("mazo")
-    .insert({
-      id: mazoId,
-      estudiante_id: estudianteId,
-      nombre: "Mazo Inicial",
-      initial_effect_id: initialEffect.id,
-      activo: true,
-    })
-    .select("id, nombre, initial_effect_id, activo")
-    .single();
-
-  if (mazoError || !mazoCreado) {
-    return respuestaError(500, "INTERNAL_ERROR", "No se pudo crear el mazo inicial.");
-  }
-
-  // 6. Insertar en coleccion, obtencion_carta y mazo_carta
-  const todas = [initialEffect as CartaCatalogo, ...seleccion];
-  await supabaseAdmin.from("coleccion").upsert(
-    todas.map((c) => ({
-      estudiante_id: estudianteId,
-      carta_id: c.id,
-      cantidad: 1,
-    })),
-    { onConflict: "estudiante_id,carta_id" },
-  );
-
-  await supabaseAdmin.from("obtencion_carta").insert(
-    todas.map((c) => ({
-      estudiante_id: estudianteId,
-      carta_id: c.id,
-      origen: "inicial",
-      referencia_id: mazoId,
-    })),
-  );
-
-  await supabaseAdmin.from("mazo_carta").insert(
-    seleccion.map((c) => ({
-      mazo_id: mazoId,
-      carta_id: c.id,
-      cantidad: 1,
-    })),
-  );
 
   return respuestaJson(
     {
       ya_entregado: false,
-      mazo: mazoCreado,
-      cartas: todas,
+      mazo_id: mazoId,
+      initial_effect_id: initialEffectId,
+      cartas,
     },
     201,
   );

@@ -1,0 +1,186 @@
+name: Release
+
+# Entrega continua: al integrar en `main` (o a mano desde la pestaña Actions)
+# repite el análisis y las pruebas, construye el APK release conectado a
+# Supabase y lo publica como GitHub Release. Si están los secrets del backend,
+# también despliega las Edge Functions y las migraciones de `supabase/`.
+#
+# CI (`ci.yml`) sigue igual: corre en `dev` y en los Pull Requests.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Por defecto, solo lectura. El job que publica el Release pide escritura.
+permissions:
+  contents: read
+
+# Un release a la vez, sin cancelar el que ya está corriendo.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze-and-test:
+    name: Análisis estático y pruebas (app y motor)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter 3.41.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.6
+          channel: stable
+          cache: true
+
+      # El proyecto es un workspace de Dart: esto resuelve la app y el motor.
+      - name: Instalar dependencias del workspace
+        run: flutter pub get
+
+      - name: Análisis estático
+        run: flutter analyze
+
+      - name: Pruebas de la app
+        run: flutter test
+
+      - name: Pruebas del motor (Dart puro, RNF-09)
+        working-directory: packages/game_engine
+        run: dart test
+
+  release-apk:
+    name: APK release y GitHub Release
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    # Crear el tag y el Release necesita escritura en el repositorio.
+    permissions:
+      contents: write
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      TEACHER_PIN: ${{ secrets.TEACHER_PIN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Sin estas llaves el APK quedaría en modo local, sin login ni tienda
+      # en la nube: mejor fallar con un mensaje claro.
+      - name: Revisar los secrets de Supabase
+        run: |
+          missing=""
+          [ -z "$SUPABASE_URL" ] && missing="$missing SUPABASE_URL"
+          [ -z "$SUPABASE_ANON_KEY" ] && missing="$missing SUPABASE_ANON_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Faltan los secrets:$missing. Agrégalos en Settings > Secrets and variables > Actions (ver README, sección Entrega continua)."
+            exit 1
+          fi
+          if [ -z "$TEACHER_PIN" ]; then
+            echo "::warning::No está el secret TEACHER_PIN: el APK se construye sin PIN de profesor."
+          fi
+
+      # android/app/build.gradle.kts compila con Java 17, igual que en ci.yml.
+      - name: Instalar JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Flutter 3.41.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.6
+          channel: stable
+          cache: true
+
+      - name: Instalar dependencias del workspace
+        run: flutter pub get
+
+      # Versión del pubspec sin el número de build (1.0.0+1 -> 1.0.0). El
+      # número de build es el del run, para que cada APK se instale encima
+      # del anterior.
+      - name: Calcular la versión
+        id: version
+        run: |
+          name=$(grep -E '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*//; s/\+.*//')
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name-run.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Construir APK release
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.version.outputs.name }}" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=TEACHER_PIN="$TEACHER_PIN"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "clash-of-words-${{ steps.version.outputs.tag }}.apk"
+
+      - name: Publicar GitHub Release con el APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "clash-of-words-${{ steps.version.outputs.tag }}.apk" \
+            --target "${{ github.sha }}" \
+            --title "Clash of Words ${{ steps.version.outputs.tag }}" \
+            --notes "APK para tablets Android 8.0 o superior, construido desde ${{ github.sha }}. Para instalarlo, descarga el archivo .apk en la tablet y permite instalar apps de origen desconocido."
+
+  deploy-backend:
+    name: Desplegar Supabase (Edge Functions y migraciones)
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      # Sin estos secrets se salta el despliegue, pero el APK se publica igual.
+      - name: Revisar los secrets del backend
+        id: check
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::notice::Faltan SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF o SUPABASE_DB_PASSWORD: se salta el despliegue del backend."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Instalar el CLI de Supabase
+        if: steps.check.outputs.ready == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # El repositorio no trae supabase/config.toml: se crea uno por defecto
+      # solo para poder enlazar el proyecto.
+      - name: Enlazar el proyecto
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          [ -f supabase/config.toml ] || supabase init
+          supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      # Aplica solo las migraciones pendientes de supabase/migrations. No
+      # carga supabase/seed.sql.
+      - name: Aplicar migraciones
+        if: steps.check.outputs.ready == 'true'
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+      # Cada función revisa por su cuenta quién la llama (auth.getUser), y
+      # los logins se llaman antes de tener sesión. Si el proyecto las tiene
+      # sin verificación de JWT, define la variable del repositorio
+      # SUPABASE_FUNCTIONS_NO_VERIFY_JWT=true para desplegarlas igual.
+      - name: Desplegar Edge Functions
+        if: steps.check.outputs.ready == 'true'
+        env:
+          NO_VERIFY_JWT: ${{ vars.SUPABASE_FUNCTIONS_NO_VERIFY_JWT }}
+        run: |
+          flags=""
+          [ "$NO_VERIFY_JWT" = "true" ] && flags="--no-verify-jwt"
+          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" $flags

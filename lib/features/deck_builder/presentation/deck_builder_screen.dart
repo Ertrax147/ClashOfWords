@@ -102,10 +102,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final activeId = await repository.loadActiveId();
     final target = activeId == null
         ? decks.last
-        : decks.firstWhere(
-            (d) => d.id == activeId,
-            orElse: () => decks.last,
-          );
+        : decks.firstWhere((d) => d.id == activeId, orElse: () => decks.last);
     if (!mounted) return;
     final afterAwait = ref.read(deckBuilderProvider);
     if (afterAwait.copies.isNotEmpty || afterAwait.initialEffectId != null) {
@@ -526,19 +523,32 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
       );
     }
 
-    // En pantallas bajas todo el panel se desplaza, con la lista de cartas
-    // incluida, en vez de dejar sin espacio a lo de abajo.
-    Widget layout(List<Widget> children) => compact
-        ? SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          )
-        : Column(
+    // El encabezado del panel (nombre, avance, curva e Initial Effect) se
+    // desplaza junto con la lista de cartas, así nunca deja a la lista sin
+    // espacio ni se sale del panel en pantallas bajas. En pantallas altas el
+    // botón Save queda fijo abajo.
+    Widget layout(
+      List<Widget> header,
+      List<Widget> body,
+      VoidCallback? onSave,
+    ) {
+      if (compact) {
+        return SingleChildScrollView(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          );
+            children: [...header, ...body],
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ListView(children: [...header, ...body])),
+          const SizedBox(height: AppSpacing.md),
+          GradientButton(onPressed: onSave, child: const Text('Save deck')),
+        ],
+      );
+    }
 
     final theme = Theme.of(context);
     final slotHeight = compact ? 56.0 : 88.0;
@@ -559,123 +569,112 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
         padding: EdgeInsets.fromLTRB(0, margin, margin, margin),
         child: AppPanel(
           padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
-          child: layout([
-            TextField(
-              controller: _nameController,
-              onChanged: notifier.rename,
-              decoration: const InputDecoration(
-                labelText: 'Deck name',
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            DeckProgress(count: deck.cardCount),
-            if (!compact) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'From ${DeckRules.minCards} to ${DeckRules.maxCards} cards, '
-                'up to ${DeckRules.maxCopies} copies of each, plus 1 Initial '
-                'Effect.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.lavender,
+          child: layout(
+            [
+              TextField(
+                controller: _nameController,
+                onChanged: notifier.rename,
+                decoration: const InputDecoration(
+                  labelText: 'Deck name',
+                  isDense: true,
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            DeckTypeSummary(
-              creatures: copiesOf(_CardType.creature),
-              items: copiesOf(_CardType.item),
-              effects: copiesOf(_CardType.effect),
-            ),
-            DeckHints(hints: [for (final issue in issues) deckHint(issue)]),
-            ...[
               const SizedBox(height: AppSpacing.md),
-              DeckCurve(
-                powers:
-                    {
-                      for (final e in entries)
-                        if (e.card is Creature) (e.card as Creature).power: 0,
-                    }..updateAll(
-                      (power, _) => entries
-                          .where(
-                            (e) =>
-                                e.card is Creature &&
-                                (e.card as Creature).power == power,
-                          )
-                          .fold(0, (sum, e) => sum + e.copies),
-                    ),
-                rarities: {
-                  for (final rarity in Rarity.values)
-                    rarity: entries
-                        .where((e) => _rarityOf(e.card) == rarity)
-                        .fold(0, (sum, e) => sum + e.copies),
-                },
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                InitialEffectSlot(
-                  height: slotHeight,
-                  catalog: catalog,
-                  effect: initialEffect,
-                  onPick: () => setState(() => _type = _CardType.initialEffect),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: initialEffect == null
-                      ? Text(
-                          'Initial Effect: tap the slot to pick one.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.lavender,
-                          ),
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Initial Effect',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: AppColors.lavender,
-                                    ),
-                                  ),
-                                  Text(
-                                    initialEffect.name,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove Initial Effect',
-                              icon: const Icon(Icons.close),
-                              onPressed: () => notifier.remove(initialEffect),
-                            ),
-                          ],
-                        ),
+              DeckProgress(count: deck.cardCount),
+              if (!compact) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'From ${DeckRules.minCards} to ${DeckRules.maxCards} cards, '
+                  'up to ${DeckRules.maxCopies} copies of each, plus 1 Initial '
+                  'Effect.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.lavender,
+                  ),
                 ),
               ],
-            ),
-            const Divider(height: AppSpacing.xl),
-            if (compact)
-              if (entries.isEmpty) empty else ...rows
-            else
-              Expanded(
-                child: entries.isEmpty
-                    ? Center(child: empty)
-                    : ListView(children: rows),
-              ),
-            if (!compact) ...[
               const SizedBox(height: AppSpacing.md),
-              GradientButton(
-                onPressed: issues.isEmpty ? () => _save(deck) : null,
-                child: const Text('Save deck'),
+              DeckTypeSummary(
+                creatures: copiesOf(_CardType.creature),
+                items: copiesOf(_CardType.item),
+                effects: copiesOf(_CardType.effect),
               ),
+              DeckHints(hints: [for (final issue in issues) deckHint(issue)]),
+              ...[
+                const SizedBox(height: AppSpacing.md),
+                DeckCurve(
+                  powers:
+                      {
+                        for (final e in entries)
+                          if (e.card is Creature) (e.card as Creature).power: 0,
+                      }..updateAll(
+                        (power, _) => entries
+                            .where(
+                              (e) =>
+                                  e.card is Creature &&
+                                  (e.card as Creature).power == power,
+                            )
+                            .fold(0, (sum, e) => sum + e.copies),
+                      ),
+                  rarities: {
+                    for (final rarity in Rarity.values)
+                      rarity: entries
+                          .where((e) => _rarityOf(e.card) == rarity)
+                          .fold(0, (sum, e) => sum + e.copies),
+                  },
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  InitialEffectSlot(
+                    height: slotHeight,
+                    catalog: catalog,
+                    effect: initialEffect,
+                    onPick: () =>
+                        setState(() => _type = _CardType.initialEffect),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: initialEffect == null
+                        ? Text(
+                            'Initial Effect: tap the slot to pick one.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppColors.lavender,
+                            ),
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Initial Effect',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: AppColors.lavender),
+                                    ),
+                                    Text(
+                                      initialEffect.name,
+                                      style: theme.textTheme.titleSmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove Initial Effect',
+                                icon: const Icon(Icons.close),
+                                onPressed: () => notifier.remove(initialEffect),
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+              const Divider(height: AppSpacing.xl),
             ],
-          ]),
+            entries.isEmpty ? [empty] : rows,
+            issues.isEmpty ? () => _save(deck) : null,
+          ),
         ),
       ),
     );

@@ -565,6 +565,27 @@ class _StripButton extends StatelessWidget {
   }
 }
 
+/// Número de la curva de Power, con alto fijo: si la letra es más grande
+/// (por ejemplo, con el texto agrandado en el sistema), se achica para no
+/// salirse de la curva.
+class _CurveLabel extends StatelessWidget {
+  const _CurveLabel(this.text, {this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 14,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, style: style),
+      ),
+    );
+  }
+}
+
 /// Forma del mazo: la curva de Power de sus Creatures (cuántas hay de cada
 /// Power) y cómo se reparten sus cartas por Rarity. Las barras crecen con una
 /// animación corta al cambiar el mazo.
@@ -617,7 +638,7 @@ class DeckCurve extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              Text(
+                              _CurveLabel(
                                 '${powers[power]}',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: AppColors.orange,
@@ -626,6 +647,8 @@ class DeckCurve extends StatelessWidget {
                               AnimatedContainer(
                                 duration: duration,
                                 curve: AppMotion.curve,
+                                // Cabe justo entre las dos etiquetas: 58 de
+                                // alto menos 2 × 14.
                                 height: 6 + 24 * (powers[power]! / top),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(3),
@@ -639,7 +662,7 @@ class DeckCurve extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              Text(
+                              _CurveLabel(
                                 '$power',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: AppColors.lavender,

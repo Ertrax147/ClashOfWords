@@ -7,6 +7,11 @@ import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../domain/match_record.dart';
+import '../../catalog/catalog_providers.dart';
+import '../../match/presentation/widgets/card_view.dart';
+
+import '../domain/card_acquisition_record.dart';
+
 import '../history_providers.dart';
 
 /// Historial del estudiante: sus partidas y las cartas que ha obtenido
@@ -148,17 +153,115 @@ String _dateText(DateTime date) {
       '${two(date.hour)}:${two(date.minute)}';
 }
 
-/// Cartas obtenidas: se llena cuando exista la colección (etapa 4), que
-/// guarda el origen y la fecha de cada carta (API-21).
-class _CardsObtainedTab extends StatelessWidget {
+class _CardsObtainedTab extends ConsumerWidget {
   const _CardsObtainedTab();
 
   @override
-  Widget build(BuildContext context) => const EmptyState(
-    icon: Icons.style_outlined,
-    title: 'No cards obtained yet',
-    hint: 'Cards from packs and codes will be listed here.',
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(cardAcquisitionHistoryProvider);
+    final catalog = ref.watch(catalogProvider).value;
+    return history.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, _) => const _Message('Could not load your obtained cards.'),
+      data: (records) => records.isEmpty
+          ? const EmptyState(
+              icon: Icons.style_outlined,
+              title: 'No cards obtained yet',
+              hint: 'Cards from packs and codes will be listed here.',
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              itemCount: records.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (_, index) {
+                final record = records[index];
+                final isCode = record.source == AcquisitionSource.code;
+                final title = isCode
+                    ? 'Code: ${record.code ?? "Reward"}'
+                    : 'Card Pack';
+                final cardNames = record.cardIds.map((id) {
+                  final card = catalog?.byId(id);
+                  return card?.card.name ?? id;
+                }).toList();
+                final meta = <String>[
+                  _dateText(record.obtainedAt),
+                  if (record.coinsSpent > 0) '-${record.coinsSpent} coins',
+                  if (record.coinsGained > 0) '+${record.coinsGained} coins',
+                ].join(' · ');
+                return AppPanel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  borderColor: (isCode ? AppColors.orange : AppColors.lavender)
+                      .withValues(alpha: 0.5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: (isCode ? AppColors.orange : AppColors.lavender)
+                              .withValues(alpha: 0.18),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          isCode ? Icons.redeem : Icons.style,
+                          color: isCode ? AppColors.orange : AppColors.lavender,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              meta,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: AppColors.lavender),
+                            ),
+                            if (record.cardIds.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              if (catalog != null)
+                                Wrap(
+                                  spacing: AppSpacing.sm,
+                                  runSpacing: AppSpacing.sm,
+                                  children: [
+                                    for (final id in record.cardIds)
+                                      if (catalog.byId(id) case final entry?)
+                                        CardView(
+                                          card: entry.card,
+                                          catalog: catalog,
+                                          height: 112,
+                                        )
+                                      else
+                                        Chip(label: Text(id)),
+                                  ],
+                                )
+                              else
+                                Text(
+                                  cardNames.join(', '),
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
 }
 
 class _Message extends StatelessWidget {

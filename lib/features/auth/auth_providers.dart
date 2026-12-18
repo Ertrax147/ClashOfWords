@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/supabase/supabase_config.dart';
 import 'data/local_auth_repository.dart';
+import 'data/supabase_auth_repository.dart';
 import 'domain/app_user.dart';
 import 'domain/auth_repository.dart';
 
@@ -10,10 +12,20 @@ final teacherPinProvider = Provider<String>(
   (ref) => const String.fromEnvironment('TEACHER_PIN'),
 );
 
-/// Repositorio de sesión que usa la app. Los tests pueden reemplazarlo.
-final authRepositoryProvider = Provider<AuthRepository>(
+/// Repositorio local de respaldo para modo sin conexión y tests.
+final localAuthRepositoryProvider = Provider<LocalAuthRepository>(
   (ref) => LocalAuthRepository(teacherPin: ref.watch(teacherPinProvider)),
 );
+
+/// Repositorio de sesión que usa la app. Usa Supabase cuando está configurado
+/// e inicializado, y cae a [LocalAuthRepository] en modo sin conexión o tests.
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final local = ref.watch(localAuthRepositoryProvider);
+  if (SupabaseConfig.isConfigured && SupabaseConfig.isInitialized) {
+    return SupabaseAuthRepository(localFallback: local);
+  }
+  return local;
+});
 
 /// Sesión activa, restaurada al abrir la app (RF-01).
 class SessionController extends AsyncNotifier<AppUser?> {
@@ -61,5 +73,6 @@ final sessionProvider = AsyncNotifierProvider<SessionController, AppUser?>(
 /// Explica en inglés, para la pantalla, qué salió mal al autenticar.
 String explainAuthError(String code) => switch (code) {
   invalidCredentialsCode => 'Incorrect credentials or security code.',
+  'NETWORK_ERROR' => 'Could not connect to the server. Check your connection.',
   _ => 'Something went wrong. Please try again.',
 };

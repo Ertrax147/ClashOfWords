@@ -4,6 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/gradient_button.dart';
+import '../../profile/profile_providers.dart';
+import '../../collection/collection_providers.dart';
+import '../../collection/domain/collection.dart';
+import '../../history/domain/card_acquisition_record.dart';
+import '../../history/history_providers.dart';
+
 import '../shop_providers.dart';
 import 'pack_opening_screen.dart';
 import 'shop_dialog_frame.dart';
@@ -48,6 +54,33 @@ class _RedeemDialogState extends ConsumerState<RedeemDialog> {
     try {
       final shop = await ref.read(shopRepositoryProvider.future);
       final result = await shop.redeemCode(code);
+      debugPrint("REDEEM RESULT -> coins:${result.coins}, coinsLeft:${result.coinsLeft}, cardIds:${result.cardIds}");
+      if (result.cardIds.isNotEmpty) {
+        final collection = await ref.read(collectionRepositoryProvider.future);
+        await collection.addCards(result.cardIds, CardOrigin.pack);
+      }
+      final historyRepo = ref.read(cardAcquisitionRepositoryProvider);
+      if (historyRepo != null) {
+        await historyRepo.add(
+          CardAcquisitionRecord(
+            id: 'code_${DateTime.now().microsecondsSinceEpoch}',
+            source: AcquisitionSource.code,
+            cardIds: result.cardIds,
+            obtainedAt: DateTime.now(),
+            coinsGained: result.coins,
+            code: code,
+          ),
+        );
+        ref.invalidate(cardAcquisitionHistoryProvider);
+      }
+      if (result.coinsLeft > 0) {
+        final profiles = ref.read(profileRepositoryProvider);
+        final current = await profiles.load();
+        final delta = result.coinsLeft - current.coins;
+        if (delta != 0) {
+          await profiles.adjustCoins(delta);
+        }
+      }
       refreshAfterShop(ref);
       _controller.clear();
       if (!mounted) return;

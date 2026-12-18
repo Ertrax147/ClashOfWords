@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
@@ -13,6 +14,8 @@ import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';
 import '../roster_providers.dart';
+import 'student_profile_screen.dart';
+
 
 /// Cursos del profesor y estudiantes de cada curso (CU-14, RF-01).
 ///
@@ -403,10 +406,10 @@ class _StudentTile extends ConsumerWidget {
               action(
                 'View ${student.username}',
                 Icons.visibility_outlined,
-                () => showDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      PopIn(child: _StudentDetailsDialog(student: student)),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StudentProfileScreen(student: student),
+                  ),
                 ),
               ),
               action(
@@ -424,79 +427,6 @@ class _StudentTile extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Coins y cartas de un estudiante (CU-14).
-class _StudentDetailsDialog extends ConsumerWidget {
-  const _StudentDetailsDialog({required this.student});
-
-  final StudentAccount student;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final overview = ref.watch(studentOverviewProvider(student.username));
-    return AlertDialog(
-      scrollable: true,
-      title: DialogTitle(icon: Icons.person, text: student.username),
-      content: SizedBox(
-        width: 320,
-        child: overview.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, _) => const Text('Could not load this account.'),
-          data: (o) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _DetailRow(Icons.monetization_on_outlined, 'Coins', '${o.coins}'),
-              const SizedBox(height: AppSpacing.sm),
-              _DetailRow(Icons.style_outlined, 'Cards', '${o.totalCards}'),
-              const SizedBox(height: AppSpacing.sm),
-              _DetailRow(
-                Icons.collections_bookmark_outlined,
-                'Different cards',
-                '${o.distinctCards}',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Read from this tablet.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.lavender,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        PanelButton(
-          onPressed: () => Navigator.of(context).pop(),
-          label: 'Close',
-        ),
-      ],
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow(this.icon, this.label, this.value);
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Icon(icon, color: AppColors.lavender, size: 20),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
-        Text(value, style: theme.textTheme.titleSmall),
-      ],
     );
   }
 }

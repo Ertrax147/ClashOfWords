@@ -10,6 +10,9 @@ import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../collection/collection_providers.dart';
 import '../../collection/domain/collection.dart';
+import '../../history/domain/card_acquisition_record.dart';
+import '../../history/history_providers.dart';
+
 import '../../profile/profile_providers.dart';
 import '../data/local_shop_repository.dart';
 import '../domain/shop_repository.dart';
@@ -131,6 +134,19 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       final delta = result.coinsLeft - current.coins;
       if (delta != 0) {
         await profiles.adjustCoins(delta);
+      }
+      final historyRepo = ref.read(cardAcquisitionRepositoryProvider);
+      if (historyRepo != null) {
+        await historyRepo.add(
+          CardAcquisitionRecord(
+            id: 'pack_${DateTime.now().microsecondsSinceEpoch}',
+            source: AcquisitionSource.pack,
+            cardIds: result.cardIds,
+            obtainedAt: DateTime.now(),
+            coinsSpent: delta < 0 ? -delta : 0,
+          ),
+        );
+        ref.invalidate(cardAcquisitionHistoryProvider);
       }
       refreshAfterShop(ref);
       if (mounted) {

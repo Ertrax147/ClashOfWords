@@ -91,6 +91,28 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
   void initState() {
     super.initState();
     _nameController.text = ref.read(deckBuilderProvider).name;
+    Future.microtask(_loadInitialDeckIfEmpty);
+  }
+
+  Future<void> _loadInitialDeckIfEmpty() async {
+    final current = ref.read(deckBuilderProvider);
+    if (current.copies.isNotEmpty || current.initialEffectId != null) return;
+    final repository = ref.read(deckRepositoryProvider);
+    final decks = await repository.loadAll();
+    if (!mounted || decks.isEmpty) return;
+    final activeId = await repository.loadActiveId();
+    final target = activeId == null
+        ? decks.last
+        : decks.firstWhere(
+            (d) => d.id == activeId,
+            orElse: () => decks.last,
+          );
+    if (!mounted) return;
+    final afterAwait = ref.read(deckBuilderProvider);
+    if (afterAwait.copies.isNotEmpty || afterAwait.initialEffectId != null) {
+      return;
+    }
+    ref.read(deckBuilderProvider.notifier).load(target);
   }
 
   @override
@@ -180,9 +202,9 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     final repository = ref.read(deckRepositoryProvider);
     try {
       await repository.save(named);
-      // El primer mazo guardado pasa a ser el mazo activo, para jugar con él.
-      final becameActive = await repository.loadActiveId() == null;
-      if (becameActive) await repository.saveActiveId(named.id);
+      final previousActiveId = await repository.loadActiveId();
+      final becameActive = previousActiveId != named.id;
+      await repository.saveActiveId(named.id);
       ref.invalidate(savedDecksProvider);
       ref.invalidate(activeDeckIdProvider);
       if (!mounted) return;
@@ -305,7 +327,7 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
     // Las cartas que el profesor desactivó no se pueden agregar al mazo.
     final inactive = catalog.inactiveIds;
     final owned = catalog.cards.where(
-      (card) => collection.copiesOf(card.id) > 0 && !inactive.contains(card.id),
+      (card) => collection.copiesOf(card.id) > 0,
     );
     final classes = {
       for (final card in owned)
@@ -427,13 +449,41 @@ class _DeckBuilderScreenState extends ConsumerState<DeckBuilderScreen> {
                         : collection
                               .copiesOf(card.id)
                               .clamp(0, DeckRules.maxCopies);
-                    return _GridCard(
+                    final isDisabled = inactive.contains(card.id);
+                    final gridCard = _GridCard(
                       card: card,
                       catalog: catalog,
                       count: count,
                       limit: limit,
                       onAdd: (from) =>
                           _add(card, collection, catalog, from: from),
+                    );
+                    if (!isDisabled) return gridCard;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Opacity(opacity: 0.45, child: gridCard),
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade700,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              "DISABLED",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),

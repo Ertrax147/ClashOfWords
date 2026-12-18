@@ -52,6 +52,8 @@ class _TradeScreenState extends ConsumerState<TradeScreen> {
         record: record,
         catalog: catalog,
         rival: rival,
+        decksToComplete: trade.decksToComplete,
+        collectionUpdated: trade.collectionUpdated,
         onDone: widget.onDone,
       );
     } else if (!trade.iWon) {
@@ -193,12 +195,16 @@ class _Result extends StatelessWidget {
     required this.record,
     required this.catalog,
     required this.rival,
+    required this.decksToComplete,
+    required this.collectionUpdated,
     required this.onDone,
   });
 
   final TradeRecord record;
   final CardCatalog catalog;
   final String rival;
+  final List<String> decksToComplete;
+  final bool collectionUpdated;
   final VoidCallback onDone;
 
   @override
@@ -241,10 +247,35 @@ class _Result extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
-              'The trade is saved on this tablet.',
-              style: TextStyle(color: Colors.white70),
+            Text(
+              collectionUpdated
+                  ? 'Your collection is updated.'
+                  : 'Your collection could not be updated. '
+                        'Tell your teacher.',
+              style: const TextStyle(color: Colors.white70),
             ),
+            // CU-07 5a: la carta entregada estaba en un mazo.
+            if (decksToComplete.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                constraints: const BoxConstraints(maxWidth: 520),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orangeAccent),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber, color: Colors.orangeAccent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(_completeDecksText(decksToComplete)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             FilledButton(onPressed: onDone, child: const Text('Back to menu')),
           ],
@@ -252,6 +283,14 @@ class _Result extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Aviso de que los mazos [names] perdieron la carta entregada (CU-07 5a).
+String _completeDecksText(List<String> names) {
+  final one = names.length == 1;
+  final quoted = names.map((name) => '"$name"').join(', ');
+  return 'The card you gave was in your deck${one ? '' : 's'} $quoted. '
+      'Complete ${one ? 'it' : 'them'} in the Deck Builder.';
 }
 
 /// Aviso al centro con ícono y texto.

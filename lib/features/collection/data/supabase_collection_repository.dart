@@ -108,4 +108,10 @@ class SupabaseCollectionRepository implements CollectionRepository {
   @override
   Future<void> addCards(List<String> cardIds, CardOrigin origin) =>
       _localFallback.addCards(cardIds, origin);
+
+  /// Como [addCards], por ahora solo cambia la copia de la tablet: el
+  /// intercambio en la nube espera la API-20.
+  @override
+  Future<void> removeCards(List<String> cardIds) =>
+      _localFallback.removeCards(cardIds);
 }

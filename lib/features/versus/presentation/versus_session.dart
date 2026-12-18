@@ -8,10 +8,14 @@ import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
+import '../../collection/collection_providers.dart';
+import '../../collection/domain/collection.dart';
+import '../../deck_builder/deck_providers.dart';
 import '../../history/domain/match_record.dart';
 import '../../match/presentation/match_controller.dart';
 import '../domain/card_trade.dart';
 import '../domain/match_fingerprint.dart';
+import '../domain/trade_decks.dart';
 import '../domain/versus_action.dart';
 import '../domain/versus_message.dart';
 import '../domain/versus_transport.dart';
@@ -806,8 +810,14 @@ class VersusSession extends Notifier<VersusState> {
       await _cancel('The trade could not be completed.');
       return;
     }
-    final record = await _saveTrade(pick);
-    state = state.copyWith(trade: trade.copyWith(record: record));
+    final (record, decks) = await _saveTrade(pick);
+    state = state.copyWith(
+      trade: trade.copyWith(
+        record: record,
+        decksToComplete: decks ?? const [],
+        collectionUpdated: decks != null,
+      ),
+    );
     _match.recordVersusResult();
     await _send(const TradeDoneMessage());
   }
@@ -819,14 +829,26 @@ class VersusSession extends Notifier<VersusState> {
     if (trade == null || !trade.iWon || pick == null || trade.record != null) {
       return;
     }
-    final record = await _saveTrade(pick);
-    state = state.copyWith(trade: trade.copyWith(record: record));
+    final (record, decks) = await _saveTrade(pick);
+    state = state.copyWith(
+      trade: trade.copyWith(
+        record: record,
+        decksToComplete: decks ?? const [],
+        collectionUpdated: decks != null,
+      ),
+    );
     _match.recordVersusResult();
   }
 
-  /// Guarda el intercambio de [pick] en la tablet. API-20 todavía no
-  /// existe, así que no se envía a la nube.
-  Future<TradeRecord> _saveTrade(TradePickMessage pick) async {
+  /// Guarda el intercambio de [pick] en la tablet y mueve las cartas en la
+  /// colección (CU-07, paso 5).
+  ///
+  /// Devuelve el intercambio y los nombres de los mazos que perdieron la
+  /// carta entregada (CU-07 5a), o `null` en vez de los nombres si la
+  /// colección no se pudo actualizar.
+  Future<(TradeRecord, List<String>?)> _saveTrade(
+    TradePickMessage pick,
+  ) async {
     final view = ref.read(matchControllerProvider)!;
     final record = TradeRecord.fromPick(
       view.match,
@@ -841,7 +863,61 @@ class VersusSession extends Notifier<VersusState> {
     } on Object {
       // Si no se puede guardar, el estudiante igual ve el resultado.
     }
-    return record;
+    try {
+      return (record, await _moveCards(record));
+    } on Object catch (error) {
+      _log('Could not update the collection: $error');
+      return (record, null);
+    }
+  }
+
+  /// Suma a la colección la carta recibida y quita la entregada. Con sesión
+  /// de Supabase lo hace el servidor con `registrar-intercambio` (API-20) y
+  /// la colección se vuelve a leer de la nube; en modo local se cambia la
+  /// copia de la tablet. Los mazos que usaban la entregada se corrigen y se
+  /// devuelven sus nombres, para avisar que hay que completarlos (RF-13,
+  /// CU-07 5a).
+  Future<List<String>> _moveCards(TradeRecord record) async {
+    final user = ref.read(sessionProvider).value;
+    if (user is! Student) return const [];
+    final collection = await ref.read(collectionRepositoryProvider.future);
+    final received = record.receivedCardId;
+    final given = record.givenCardId;
+    final registrar = ref.read(tradeRegistrarProvider);
+    if (registrar != null) {
+      // Si falla, la excepción llega a _saveTrade y la colección no cambia.
+      await registrar.register(record, me: user.username);
+    } else {
+      if (received != null) {
+        await collection.addCards([received], CardOrigin.trade);
+      }
+      if (given != null) await collection.removeCards([given]);
+    }
+    var names = const <String>[];
+    if (given != null) {
+      final decks = ref.read(deckRepositoryProvider);
+      final affected = decksLosingCard(
+        given,
+        await decks.loadAll(),
+        await collection.load(),
+      );
+      for (final deck in affected) {
+        await decks.save(deck);
+      }
+      names = [
+        for (final deck in affected)
+          deck.name.isEmpty ? 'Unnamed deck' : deck.name,
+      ];
+    }
+    _log(
+      'Collection updated: ${received == null ? '' : '+$received'}'
+      '${given == null ? '' : ', -$given'}'
+      '${names.isEmpty ? '' : ' (decks to complete: ${names.join(', ')})'}',
+    );
+    ref
+      ..invalidate(collectionProvider)
+      ..invalidate(savedDecksProvider);
+    return names;
   }
 
   // ---------------------------------------------------------------------

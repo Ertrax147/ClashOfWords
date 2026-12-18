@@ -17,6 +17,11 @@ abstract interface class CollectionRepository {
   /// Agrega una copia de cada id en [cardIds] a la colección, con el
   /// [origin] indicado.
   Future<void> addCards(List<String> cardIds, CardOrigin origin);
+
+  /// Quita una copia de cada id en [cardIds] de la colección, por ejemplo la
+  /// carta que el estudiante entregó en un intercambio 1 vs 1 (RF-13). Un id
+  /// que no está en la colección se ignora.
+  Future<void> removeCards(List<String> cardIds);
 }
 
 /// El servidor ya le había entregado el mazo inicial a este estudiante

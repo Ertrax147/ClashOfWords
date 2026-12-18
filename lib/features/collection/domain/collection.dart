@@ -40,4 +40,34 @@ class Collection {
     }
     return Collection(copies: updated);
   }
+
+  /// Copia la colección quitando una unidad de cada id en [cardIds], por
+  /// ejemplo la carta que el estudiante entregó en un intercambio (RF-13).
+  ///
+  /// Se descuenta primero de las copias recibidas en intercambios, luego de
+  /// las de sobres y al final de las del mazo inicial. Un id que no está en
+  /// la colección se ignora.
+  Collection withRemoved(List<String> cardIds) {
+    final updated = <String, Map<CardOrigin, int>>{
+      for (final entry in copies.entries) entry.key: Map.of(entry.value),
+    };
+    for (final cardId in cardIds) {
+      final perOrigin = updated[cardId];
+      if (perOrigin == null) continue;
+      for (final origin in CardOrigin.values.reversed) {
+        final count = perOrigin[origin] ?? 0;
+        if (count <= 0) continue;
+        if (count == 1) {
+          perOrigin.remove(origin);
+        } else {
+          perOrigin[origin] = count - 1;
+        }
+        break;
+      }
+      if (perOrigin.values.every((count) => count <= 0)) {
+        updated.remove(cardId);
+      }
+    }
+    return Collection(copies: updated);
+  }
 }

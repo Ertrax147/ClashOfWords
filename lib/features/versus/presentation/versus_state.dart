@@ -173,6 +173,8 @@ final class TradeProgress {
     required this.iWon,
     this.sent = false,
     this.record,
+    this.decksToComplete = const [],
+    this.collectionUpdated = true,
   });
 
   /// Qué puede elegir el ganador.
@@ -187,14 +189,29 @@ final class TradeProgress {
   /// Intercambio guardado, cuando ya terminó.
   final TradeRecord? record;
 
+  /// Nombres de los mazos que perdieron la carta entregada y hay que
+  /// completar (CU-07 5a).
+  final List<String> decksToComplete;
+
+  /// Si las cartas se movieron en la colección. Es `false` si el servidor
+  /// no aceptó el intercambio o no respondió.
+  final bool collectionUpdated;
+
   /// Si ya no queda nada por hacer: hubo empate o el intercambio se guardó.
   bool get done => !options.hasTrade || record != null;
 
   /// Copia el estado con los cambios dados.
-  TradeProgress copyWith({bool? sent, TradeRecord? record}) => TradeProgress(
+  TradeProgress copyWith({
+    bool? sent,
+    TradeRecord? record,
+    List<String>? decksToComplete,
+    bool? collectionUpdated,
+  }) => TradeProgress(
     options: options,
     iWon: iWon,
     sent: sent ?? this.sent,
     record: record ?? this.record,
+    decksToComplete: decksToComplete ?? this.decksToComplete,
+    collectionUpdated: collectionUpdated ?? this.collectionUpdated,
   );
 }

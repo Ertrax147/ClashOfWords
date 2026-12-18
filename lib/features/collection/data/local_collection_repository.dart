@@ -62,6 +62,12 @@ class LocalCollectionRepository implements CollectionRepository {
     await _save(collection.withAdded(cardIds, origin));
   }
 
+  @override
+  Future<void> removeCards(List<String> cardIds) async {
+    final collection = await load();
+    await _save(collection.withRemoved(cardIds));
+  }
+
   Future<void> _save(Collection collection) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(_toJson(collection)));

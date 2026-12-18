@@ -285,9 +285,11 @@ class _PackView3DState extends State<PackView3D> {
             transform: Matrix4.translationValues(0, 0, -k * 1.7),
             child: ColorFiltered(
               colorFilter: ColorFilter.mode(
+                // Más oscuro que la tira, para que se lea como la parte de
+                // atrás del sobre.
                 Color.lerp(
-                  const Color(0xFF062B33),
-                  const Color(0xFF0F5561),
+                  const Color(0xFF02161B),
+                  const Color(0xFF083640),
                   k / 5,
                 )!,
                 BlendMode.srcATop,
@@ -302,8 +304,9 @@ class _PackView3DState extends State<PackView3D> {
       offset: Offset(0, stripHeight * 0.12 * tear),
       child: _bulged(bodyHeight, tilt, _layers(bodyHeight, tilt)),
     );
-    // La tira es la capa de adelante: lleva un brillo en el borde de arriba
-    // y se oscurece un poco abajo, como un pliegue que sobresale del sobre.
+    // La tira es la capa de adelante. La imagen de la tira es del mismo
+    // teal oscuro que el grosor de atrás, así que se aclara, lleva un brillo
+    // arriba y un borde sellado claro abajo, como un pliegue que sobresale.
     final stripArt = Stack(
       fit: StackFit.expand,
       children: [
@@ -314,14 +317,26 @@ class _PackView3DState extends State<PackView3D> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                stops: [0, 0.3, 0.75, 1],
+                stops: [0, 0.12, 0.45, 0.8, 1],
                 colors: [
-                  Color(0x73FFFFFF),
-                  Color(0x14FFFFFF),
-                  Color(0x00000000),
-                  Color(0x33000000),
+                  Color(0xA6FFFFFF),
+                  Color(0x4DBFF4FF),
+                  Color(0x26BFF4FF),
+                  Color(0x0DFFFFFF),
+                  Color(0x26000000),
                 ],
               ),
+            ),
+          ),
+        ),
+        // Borde sellado de la tira, justo sobre la línea de corte.
+        const Align(
+          alignment: Alignment.bottomCenter,
+          child: IgnorePointer(
+            child: SizedBox(
+              height: 1.5,
+              width: double.infinity,
+              child: ColoredBox(color: Color(0x99DFFAFF)),
             ),
           ),
         ),

@@ -76,3 +76,11 @@ String explainAuthError(String code) => switch (code) {
   'NETWORK_ERROR' => 'Could not connect to the server. Check your connection.',
   _ => 'Something went wrong. Please try again.',
 };
+
+/// Como [explainAuthError], pero para el login del estudiante, que solo usa
+/// el nombre de usuario.
+String explainStudentAuthError(String code) => switch (code) {
+  invalidCredentialsCode =>
+    'Username not found. Check it with your teacher.',
+  _ => explainAuthError(code),
+};

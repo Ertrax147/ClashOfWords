@@ -87,7 +87,58 @@ void main() {
 
     final decks = await repo.loadAll();
     expect(calledRemote, isFalse);
-    expect(decks.single.id, 'local-1');
+    // El id local se muestra normalizado, igual que lo guarda save().
+    expect(decks.single.id, SupabaseDeckRepository.normalizeDeckId('local-1'));
+    expect(decks.single.name, 'Local');
+  });
+
+  test('loadAll junta los mazos de la tablet con los de Supabase', () async {
+    final local = _InMemoryDeckRepository();
+    await local.save(const SavedDeck(id: 'old-local', name: 'Before Supabase'));
+    await local.save(const SavedDeck(id: uuidDeck, name: 'Edited here'));
+
+    final repo = SupabaseDeckRepository(
+      localFallback: local,
+      currentUserId: () => 'student-1',
+      fetchDecks: (_) async => [
+        {'id': uuidDeck, 'nombre': 'Old cloud copy', 'mazo_carta': []},
+        {
+          'id': '22222222-2222-4222-8222-222222222222',
+          'nombre': 'Other tablet',
+          'mazo_carta': [],
+        },
+      ],
+    );
+
+    final decks = await repo.loadAll();
+    expect(decks.map((d) => d.name), [
+      'Before Supabase',
+      'Edited here',
+      'Other tablet',
+    ]);
+  });
+
+  test('save cae al guardado local si guardar-mazo no está desplegada', () async {
+    final local = _InMemoryDeckRepository();
+    await local.save(const SavedDeck(id: 'old-local', name: 'Deck'));
+    local.activeId = 'old-local';
+
+    final repo = SupabaseDeckRepository(
+      localFallback: local,
+      currentUserId: () => 'student-1',
+      invokeFunction: (_, _) async => throw const ApiError(
+        codigo: 'NOT_FOUND',
+        mensaje: 'Function not found',
+        statusCode: 404,
+      ),
+    );
+
+    await repo.save(const SavedDeck(id: 'old-local', name: 'Deck v2'));
+
+    final id = SupabaseDeckRepository.normalizeDeckId('old-local');
+    // Sin copia repetida con el id viejo, y el mazo activo sigue siendo él.
+    expect(local.decks.map((d) => (d.id, d.name)), [(id, 'Deck v2')]);
+    expect(await repo.loadActiveId(), id);
   });
 
   test('save envia el mazo a guardar-mazo (API-13) y actualiza respaldo local', () async {

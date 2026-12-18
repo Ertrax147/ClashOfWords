@@ -74,3 +74,10 @@ REVOKE ALL ON FUNCTION public.guardar_mazo(uuid, uuid, text, text, jsonb)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.guardar_mazo(uuid, uuid, text, text, jsonb)
   TO service_role;
+
+-- El estudiante puede borrar sus propios mazos desde la app (API-12, CU-05).
+-- mazo_carta se borra en cascada.
+DROP POLICY IF EXISTS "mazo_delete_propio" ON public.mazo;
+CREATE POLICY "mazo_delete_propio" ON public.mazo
+  FOR DELETE TO authenticated
+  USING (estudiante_id = auth.uid());

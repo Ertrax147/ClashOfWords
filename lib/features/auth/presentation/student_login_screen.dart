@@ -10,6 +10,7 @@ import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../auth_providers.dart';
+import '../domain/auth_repository.dart';
 import 'role_selector.dart';
 import 'teacher_login_form.dart';
 
@@ -33,6 +34,7 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
   final _usernameFocus = FocusNode();
   final _emailFocus = FocusNode();
   bool _submitting = false;
+  String? _error;
   LoginRole _role = LoginRole.student;
 
   @override
@@ -45,12 +47,23 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
 
   Future<void> _submit() async {
     if (_usernameController.text.trim().isEmpty) return;
-    setState(() => _submitting = true);
-    // SessionGate reemplaza esta pantalla cuando la sesión queda abierta,
-    // así que no hace falta navegar ni comprobar `mounted` después.
-    await ref
-        .read(sessionProvider.notifier)
-        .signInStudent(_usernameController.text);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      // SessionGate reemplaza esta pantalla cuando la sesión queda abierta,
+      // así que no hace falta navegar.
+      await ref
+          .read(sessionProvider.notifier)
+          .signInStudent(_usernameController.text);
+    } on AuthException catch (e) {
+      // Sin esto el botón quedaba deshabilitado para siempre cuando el
+      // servidor rechaza el nombre (401 INVALID_CREDENTIALS).
+      if (mounted) setState(() => _error = explainStudentAuthError(e.code));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   void _selectRole(LoginRole role) {
@@ -110,6 +123,18 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (_error case final error?) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         GradientButton(
           onPressed: _submitting ? null : _submit,
           child: const Text('Sign In'),

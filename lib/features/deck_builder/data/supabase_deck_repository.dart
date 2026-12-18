@@ -145,12 +145,49 @@ class SupabaseDeckRepository implements DeckRepository {
     );
   }
 
+  static SavedDeck _withId(SavedDeck deck, String id) => id == deck.id
+      ? deck
+      : SavedDeck(
+          id: id,
+          name: deck.name,
+          copies: deck.copies,
+          initialEffectId: deck.initialEffectId,
+        );
+
+  /// Los mazos de la tablet con su id normalizado. Si un mazo quedó guardado
+  /// con su id viejo y con el normalizado, se queda el normalizado, que es
+  /// el más reciente.
+  Future<List<SavedDeck>> _loadLocal() async {
+    final byId = <String, SavedDeck>{};
+    for (final deck in await _localFallback.loadAll()) {
+      final id = normalizeDeckId(deck.id);
+      if (byId.containsKey(id) && deck.id != id) continue;
+      byId[id] = _withId(deck, id);
+    }
+    return byId.values.toList();
+  }
+
+  /// Los mazos de la tablet más los de Supabase que no están en ella (por
+  /// ejemplo, guardados desde otra tablet). Cada guardado escribe primero en
+  /// la tablet, así que la copia local es la más reciente en esta tablet; de
+  /// este modo los mazos guardados antes de conectar Supabase no se pierden.
   @override
   Future<List<SavedDeck>> loadAll() async {
+    final locals = await _loadLocal();
+    final remote = await _loadRemote();
+    final localIds = {for (final deck in locals) deck.id};
+    return [
+      ...locals,
+      for (final deck in remote)
+        if (!localIds.contains(normalizeDeckId(deck.id))) deck,
+    ];
+  }
+
+  /// Los mazos del estudiante en Supabase, o una lista vacía sin sesión,
+  /// sin conexión o si la consulta falla.
+  Future<List<SavedDeck>> _loadRemote() async {
     final userId = _resolvedUserId;
-    if (userId == null || !await _connectivity.isOnline()) {
-      return _localFallback.loadAll();
-    }
+    if (userId == null || !await _connectivity.isOnline()) return const [];
 
     try {
       final customFetch = _fetchDecks;
@@ -159,7 +196,7 @@ class SupabaseDeckRepository implements DeckRepository {
         rows = await customFetch(userId);
       } else {
         final client = _resolvedClient;
-        if (client == null) return await _localFallback.loadAll();
+        if (client == null) return const [];
         final res = await client
             .from('mazo')
             .select(
@@ -174,8 +211,19 @@ class SupabaseDeckRepository implements DeckRepository {
       }
       return rows.map(_deckFromRow).toList();
     } on Object {
-      return _localFallback.loadAll();
+      return const [];
     }
+  }
+
+  /// Guarda [deck] en la tablet con su id normalizado y borra la copia con
+  /// el id viejo, si era otro, para que no quede repetido. El mazo activo
+  /// pasa al id nuevo.
+  Future<void> _saveLocal(SavedDeck deck, String oldId) async {
+    await _localFallback.save(deck);
+    if (oldId == deck.id) return;
+    final wasActive = await _localFallback.loadActiveId() == oldId;
+    await _localFallback.delete(oldId);
+    if (wasActive) await _localFallback.saveActiveId(deck.id);
   }
 
   @override
@@ -190,7 +238,7 @@ class SupabaseDeckRepository implements DeckRepository {
 
     final userId = _resolvedUserId;
     if (userId == null || !await _connectivity.isOnline()) {
-      await _localFallback.save(normalizedDeck);
+      await _saveLocal(normalizedDeck, deck.id);
       return;
     }
 
@@ -207,25 +255,28 @@ class SupabaseDeckRepository implements DeckRepository {
 
     try {
       await _callFunction('guardar-mazo', body);
-      await _localFallback.save(normalizedDeck);
     } on ApiError catch (e) {
+      // Solo se rechaza el mazo cuando el servidor dice que no cumple las
+      // reglas (RF-03) o que no es del estudiante. Si la función no está
+      // desplegada (404), la sesión falla o el servidor cae, el mazo se
+      // guarda igual en la tablet.
       if (e.codigo == deckRuleViolationCode) {
         final rule = e.detalles['regla'] as String?;
         throw DeckException(rule ?? e.codigo, e.mensaje);
       }
-      if (e.statusCode != null &&
-          e.statusCode! >= 400 &&
-          e.statusCode! < 500) {
+      if (const {400, 403, 422}.contains(e.statusCode)) {
         throw DeckException(e.codigo, e.mensaje);
       }
-      await _localFallback.save(normalizedDeck);
     } on DeckException {
       rethrow;
     } on Object {
-      await _localFallback.save(normalizedDeck);
+      // Sin red: queda en la tablet.
     }
+    await _saveLocal(normalizedDeck, deck.id);
   }
 
+  /// Borra el mazo de la tablet y de Supabase. Si borrarlo en Supabase falla
+  /// (sin conexión, sin sesión), igual queda borrado en la tablet.
   @override
   Future<void> delete(String id) async {
     await _localFallback.delete(id);
@@ -233,12 +284,25 @@ class SupabaseDeckRepository implements DeckRepository {
     if (normalizedId != id) {
       await _localFallback.delete(normalizedId);
     }
+    final userId = _resolvedUserId;
+    final client = _resolvedClient;
+    if (userId == null || client == null) return;
+    try {
+      // mazo_carta se borra en cascada.
+      await client
+          .from('mazo')
+          .delete()
+          .eq('id', normalizedId)
+          .eq('estudiante_id', userId);
+    } on Object {
+      // El borrado local ya está hecho.
+    }
   }
 
   @override
   Future<String?> loadActiveId() async {
     final localId = await _localFallback.loadActiveId();
-    if (localId != null) return localId;
+    if (localId != null) return normalizeDeckId(localId);
 
     final userId = _resolvedUserId;
     if (userId == null || !await _connectivity.isOnline()) return null;

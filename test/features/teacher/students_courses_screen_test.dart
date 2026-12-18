@@ -3,6 +3,7 @@ import 'package:clash_of_words/features/teacher/courses/data/local_roster_reposi
 import 'package:clash_of_words/features/teacher/courses/domain/course.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/roster_repository.dart';
 import 'package:clash_of_words/features/teacher/courses/domain/student_account.dart';
+import 'package:clash_of_words/features/teacher/courses/presentation/student_profile_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/presentation/students_courses_screen.dart';
 import 'package:clash_of_words/features/teacher/courses/roster_providers.dart';
 import 'package:flutter/material.dart';
@@ -349,17 +350,20 @@ void main() {
       expect(find.text('250 coins · 22 cards (20 different)'), findsOneWidget);
     });
 
-    testWidgets('View opens the coins and cards of the student', (
-      tester,
-    ) async {
+    testWidgets('View opens the profile with the coins and cards of the '
+        'student', (tester) async {
       await courseWithAna(tester);
 
       await tester.tap(find.byTooltip('View ana'));
-      await tester.pumpAndSettle();
+      // El perfil carga la colección y la actividad en segundo plano: se
+      // avanza un tiempo fijo en vez de esperar a que todo se asiente.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Coins'), findsOneWidget);
+      expect(find.byType(StudentProfileScreen), findsOneWidget);
+      expect(find.text('Coins: '), findsOneWidget);
       expect(find.text('250'), findsOneWidget);
-      expect(find.text('Different cards'), findsOneWidget);
+      expect(find.text('Different: '), findsOneWidget);
     });
 
     testWidgets('Delete asks first and then removes the student', (

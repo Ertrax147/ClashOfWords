@@ -179,7 +179,7 @@ jobs:
       # carga supabase/seed.sql.
       - name: Aplicar migraciones
         if: steps.check.outputs.ready == 'true' && steps.check.outputs.migrate == 'true'
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --yes
 
       # Cada función revisa por su cuenta quién la llama (auth.getUser), y
       # los logins se llaman antes de tener sesión. Si el proyecto las tiene
@@ -192,4 +192,4 @@ jobs:
         run: |
           flags=""
           [ "$NO_VERIFY_JWT" = "true" ] && flags="--no-verify-jwt"
-          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" $flags
+          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" $flags --yes

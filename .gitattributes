@@ -1,0 +1,6 @@
+# Guarda los archivos de texto con LF en el repositorio, sin importar el sistema operativo de cada integrante.
+* text=auto eol=lf
+
+# Los scripts de Windows necesitan CRLF para funcionar.
+*.bat text eol=crlf
+*.cmd text eol=crlf

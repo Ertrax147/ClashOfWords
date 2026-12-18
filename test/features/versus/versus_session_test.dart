@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:clash_of_words/features/auth/auth_providers.dart';
@@ -13,6 +14,7 @@ import 'package:clash_of_words/features/versus/domain/card_trade.dart';
 import 'package:clash_of_words/features/versus/domain/match_fingerprint.dart';
 import 'package:clash_of_words/features/versus/domain/versus_action.dart';
 import 'package:clash_of_words/features/versus/domain/versus_message.dart';
+import 'package:clash_of_words/features/versus/domain/versus_transport.dart';
 import 'package:clash_of_words/features/versus/presentation/versus_session.dart';
 import 'package:clash_of_words/features/versus/presentation/versus_state.dart';
 import 'package:clash_of_words/features/versus/versus_providers.dart';
@@ -49,12 +51,16 @@ class _FakeTrades implements TradeRepository {
 
 /// Una de las dos tablets del test.
 class _Tablet {
-  _Tablet(this.container, this.transport, this.history, this.trades);
+  _Tablet(this.container, this.transport, this.history, this.trades, [this.probe]);
 
   final ProviderContainer container;
   final LoopbackVersusTransport transport;
   final FakeMatchHistoryRepository history;
   final _FakeTrades trades;
+
+  /// Envuelve a [transport] cuando el test necesita contar búsquedas o
+  /// inyectar eventos de conexión (RF-18).
+  final _ProbeTransport? probe;
 
   /// Etapas por las que pasó la sesión, en orden.
   final List<VersusStage> stages = [];
@@ -66,6 +72,53 @@ class _Tablet {
       container.read(matchControllerProvider.notifier);
 }
 
+/// Versión de [LoopbackVersusTransport] que cuenta las búsquedas y deja
+/// inyectar eventos, para probar la reconexión (RF-18).
+class _ProbeTransport implements VersusTransport {
+  _ProbeTransport(this._inner) {
+    _inner.events.listen(_events.add);
+  }
+
+  final LoopbackVersusTransport _inner;
+  final _events = StreamController<TransportEvent>.broadcast();
+
+  /// Cuántas veces se llamó a [startSearching].
+  int searchCount = 0;
+
+  @override
+  Stream<TransportEvent> get events => _events.stream;
+
+  @override
+  Future<bool> ensurePermissions() => _inner.ensurePermissions();
+
+  @override
+  Future<SearchStatus> startSearching(String name) {
+    searchCount++;
+    return _inner.startSearching(name);
+  }
+
+  @override
+  Future<void> stopSearching() => _inner.stopSearching();
+
+  @override
+  Future<void> challenge(String peerId, String name) =>
+      _inner.challenge(peerId, name);
+
+  @override
+  Future<void> answerChallenge(String peerId, {required bool accept}) =>
+      _inner.answerChallenge(peerId, accept: accept);
+
+  @override
+  Future<void> send(String peerId, VersusMessage message) =>
+      _inner.send(peerId, message);
+
+  @override
+  Future<void> disconnect() => _inner.disconnect();
+
+  /// Inyecta [event] como si lo hubiera emitido la conexión.
+  void inject(TransportEvent event) => _events.add(event);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -75,21 +128,25 @@ void main() {
     catalog = await AssetCatalogRepository().loadCatalog();
   });
 
-  Future<(_Tablet, _Tablet)> tablets() async {
+  Future<(_Tablet, _Tablet)> tablets({bool probeHost = false}) async {
     final (a, b) = LoopbackVersusTransport.pair();
-    Future<_Tablet> tablet(LoopbackVersusTransport transport, String name) async {
+    Future<_Tablet> tablet(
+      LoopbackVersusTransport transport,
+      String name, {
+      _ProbeTransport? probe,
+    }) async {
       final history = FakeMatchHistoryRepository();
       final trades = _FakeTrades();
       final container = ProviderContainer(
         overrides: [
-          versusTransportProvider.overrideWithValue(transport),
+          versusTransportProvider.overrideWithValue(probe ?? transport),
           catalogProvider.overrideWith((ref) => catalog),
           sessionProvider.overrideWith(() => _FixedSession(name)),
           matchHistoryRepositoryProvider.overrideWithValue(history),
           tradeRepositoryProvider.overrideWithValue(trades),
         ],
       );
-      final tablet = _Tablet(container, transport, history, trades);
+      final tablet = _Tablet(container, transport, history, trades, probe);
       // La sesión se descarta sola si nadie la escucha.
       container.listen(versusSessionProvider, (previous, next) {
         if (previous?.stage != next.stage) tablet.stages.add(next.stage);
@@ -98,7 +155,10 @@ void main() {
       return tablet;
     }
 
-    return (await tablet(a, 'ana'), await tablet(b, 'beto'));
+    return (
+      await tablet(a, 'ana', probe: probeHost ? _ProbeTransport(a) : null),
+      await tablet(b, 'beto'),
+    );
   }
 
   /// Deja que lleguen todos los mensajes pendientes.
@@ -374,5 +434,61 @@ void main() {
     expect(host.trades.records, isEmpty);
     host.container.dispose();
     await flush(tester);
+  });
+
+  testWidgets('the host stops retrying the reconnection after leaving (RF-18)', (
+    tester,
+  ) async {
+    final (host, client) = await tablets(probeHost: true);
+    await start(tester, host, client);
+
+    // Se corta la conexión y la tablet del cliente se apaga: el host queda
+    // pausado y vuelve a buscar.
+    host.transport.dropConnection();
+    client.container.dispose();
+    await flush(tester);
+    expect(host.session.stage, VersusStage.paused);
+
+    // El intento de reconexión falla: el host programa un reintento a 2 s.
+    host.probe!.inject(const ConnectionFailed('tablet-b'));
+    await flush(tester);
+    final searchesWhilePaused = host.probe!.searchCount;
+
+    // El estudiante sale antes de que venza el reintento.
+    await host.notifier.leave();
+    await flush(tester);
+    expect(host.session.stage, VersusStage.idle);
+
+    // Aunque pase el tiempo del reintento, no se vuelve a buscar.
+    await tester.pump(const Duration(seconds: 2));
+    await flush(tester);
+    expect(host.probe!.searchCount, searchesWhilePaused);
+    host.container.dispose();
+    await flush(tester);
+  });
+
+  testWidgets('a pending reconnection retry does not fire on a disposed '
+      'session (RF-18)', (tester) async {
+    final (host, client) = await tablets(probeHost: true);
+    await start(tester, host, client);
+
+    host.transport.dropConnection();
+    client.container.dispose();
+    await flush(tester);
+    expect(host.session.stage, VersusStage.paused);
+
+    // Queda un reintento programado a 2 s.
+    host.probe!.inject(const ConnectionFailed('tablet-b'));
+    await flush(tester);
+    final searchesWhilePaused = host.probe!.searchCount;
+
+    // La sesión se descarta antes de que venza.
+    host.container.dispose();
+    await flush(tester);
+
+    // Al vencer, el reintento no debe tocar una sesión ya descartada.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(host.probe!.searchCount, searchesWhilePaused);
   });
 }

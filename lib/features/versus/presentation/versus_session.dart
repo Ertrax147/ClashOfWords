@@ -50,6 +50,10 @@ class VersusSession extends Notifier<VersusState> {
   Timer? _heartbeat;
   Timer? _pauseTimer;
 
+  /// Reintento de búsqueda tras fallar una reconexión (RF-18). Se guarda
+  /// para poder cancelarlo al salir o cortar la conexión.
+  Timer? _retryTimer;
+
   /// Cuándo llegó el último mensaje del rival.
   DateTime _lastHeard = DateTime.now();
 
@@ -488,10 +492,12 @@ class VersusSession extends Notifier<VersusState> {
       // Al reconectarse, el host reintenta mientras dure la pausa: vuelve a
       // buscar, y al encontrar al rival lo desafía de nuevo.
       _log('Reconnection attempt failed: searching again');
-      Timer(const Duration(seconds: 2), () {
-        if (state.stage == VersusStage.paused) {
-          unawaited(_transport.startSearching(PeerName(_username).toString()));
-        }
+      _retryTimer?.cancel();
+      _retryTimer = Timer(const Duration(seconds: 2), () {
+        // Si la pausa ya terminó (se cortó la conexión o el estudiante salió)
+        // no se vuelve a buscar.
+        if (state.stage != VersusStage.paused) return;
+        unawaited(_transport.startSearching(PeerName(_username).toString()));
       });
       return;
     }
@@ -671,6 +677,7 @@ class VersusSession extends Notifier<VersusState> {
     final rival = state.rival;
     if (rival == null) return;
     _pauseTimer?.cancel();
+    _retryTimer?.cancel();
     unawaited(_transport.stopSearching());
     _lastHeard = DateTime.now();
     state = state.copyWith(
@@ -803,6 +810,7 @@ class VersusSession extends Notifier<VersusState> {
   Future<void> leave() async {
     _heartbeat?.cancel();
     _pauseTimer?.cancel();
+    _retryTimer?.cancel();
     if (state.rival != null) {
       // Después del intercambio no hay nada que cancelar, pero el aviso le
       // dice al rival que esta tablet salió.
@@ -825,6 +833,7 @@ class VersusSession extends Notifier<VersusState> {
     _challengeTimer?.cancel();
     _heartbeat?.cancel();
     _pauseTimer?.cancel();
+    _retryTimer?.cancel();
     await _transport.disconnect();
     _match.endVersus();
     state = VersusState(stage: VersusStage.cancelled, message: reason);
@@ -844,6 +853,7 @@ class VersusSession extends Notifier<VersusState> {
     _challengeTimer?.cancel();
     _heartbeat?.cancel();
     _pauseTimer?.cancel();
+    _retryTimer?.cancel();
     unawaited(_subscription?.cancel());
     unawaited(_transport.disconnect());
   }

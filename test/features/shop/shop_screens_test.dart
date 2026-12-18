@@ -59,8 +59,12 @@ void main() {
   }
 
   /// Manda al costado la carta de arriba, ya revelada (espera la pausa de
-  /// las raras).
+  /// las raras). La pausa se mide con el reloj real (`DateTime.now`), que
+  /// `pump` no adelanta: por eso se espera tiempo real.
   Future<void> flick(WidgetTester tester, int index) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1950)),
+    );
     await tester.pump(const Duration(milliseconds: 1800));
     await tester.tap(find.byKey(ValueKey('pack-card-$index')));
     await tester.pump();

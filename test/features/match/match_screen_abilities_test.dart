@@ -214,7 +214,8 @@ void main() {
         (widget) => widget is ListView && widget.reverse,
       );
       final log = tester.getSize(logFinder);
-      expect(log.height, greaterThan(60));
+      // El panel derecho del teléfono es más angosto: caben unas tres líneas.
+      expect(log.height, greaterThanOrEqualTo(48));
     });
   });
 

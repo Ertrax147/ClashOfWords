@@ -4,6 +4,7 @@ import 'package:clash_of_words/features/match/presentation/widgets/card_view.dar
 import 'package:clash_of_words/features/match/presentation/widgets/hand_fan.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
 
@@ -30,19 +31,22 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // El visor de la carta agrandada lee la voz del dispositivo con Riverpod.
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: width,
-              child: HandFan(
-                cards: cards,
-                catalog: catalog,
-                cardHeight: 200,
-                minCardHeight: 120,
-                hoverLift: true,
-                onTap: onTap,
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: HandFan(
+                  cards: cards,
+                  catalog: catalog,
+                  cardHeight: 200,
+                  minCardHeight: 120,
+                  hoverLift: true,
+                  onTap: onTap,
+                ),
               ),
             ),
           ),
@@ -110,7 +114,8 @@ void main() {
 
       await tester.longPress(find.byType(CardView).first);
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOne);
+      // El visor compartido de cartas, con su botón Listen (RF-05, RF-06).
+      expect(find.text('Listen'), findsOne);
     });
 
     testWidgets('shrinks the cards when many do not fit', (tester) async {

@@ -3,8 +3,11 @@ import 'dart:math';
 import 'package:clash_of_words/features/catalog/data/asset_catalog_repository.dart';
 import 'package:clash_of_words/features/catalog/domain/card_catalog.dart';
 import 'package:clash_of_words/features/collection/data/local_collection_repository.dart';
+import 'package:clash_of_words/features/collection/domain/collection.dart';
+import 'package:clash_of_words/features/collection/domain/collection_repository.dart';
 import 'package:clash_of_words/features/collection/domain/grant_starter_deck.dart';
 import 'package:clash_of_words/features/deck_builder/data/shared_prefs_deck_repository.dart';
+import 'package:clash_of_words/features/deck_builder/domain/saved_deck.dart';
 import 'package:clash_of_words/features/profile/data/shared_prefs_profile_repository.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,4 +97,33 @@ void main() {
     );
     expect(totalCopies, copiesAfterFirstGrant + 1);
   });
+
+  test('skips the Starter Loot when the server already granted it, for '
+      'example after reinstalling the app (RF-11)', () async {
+    const profiles = SharedPrefsProfileRepository(username: 'criss');
+    const decks = SharedPrefsDeckRepository(username: 'criss');
+
+    final granted = await grantStarterDeckOnce(
+      profiles: profiles,
+      collection: _AlreadyGrantedCollection(),
+      decks: decks,
+    );
+
+    expect(granted, isNull);
+    expect(await decks.loadAll(), isEmpty);
+    expect((await profiles.load()).starterDeckGranted, isTrue);
+  });
+}
+
+/// Colección cuyo servidor responde `ya_entregado: true` (API-11).
+class _AlreadyGrantedCollection implements CollectionRepository {
+  @override
+  Future<SavedDeck> grantStarterDeck() async =>
+      throw const StarterDeckAlreadyGranted();
+
+  @override
+  Future<Collection> load() async => const Collection(copies: {});
+
+  @override
+  Future<void> addCards(List<String> cardIds, CardOrigin origin) async {}
 }

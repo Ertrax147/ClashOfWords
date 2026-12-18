@@ -40,7 +40,15 @@ Future<SavedDeck?> _grant(
   CollectionRepository collection,
   DeckRepository decks,
 ) async {
-  final deck = await collection.grantStarterDeck();
+  final SavedDeck deck;
+  try {
+    deck = await collection.grantStarterDeck();
+  } on StarterDeckAlreadyGranted {
+    // El servidor ya se lo había entregado: se recuerda en la tablet y no se
+    // guarda otro mazo inicial ni se muestra el Starter Loot.
+    await profiles.markStarterDeckGranted();
+    return null;
+  }
   await decks.save(deck);
   await decks.saveActiveId(deck.id);
   await profiles.markStarterDeckGranted();

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../deck_builder/domain/deck_repository.dart';
 import '../../deck_builder/domain/saved_deck.dart';
 import '../../profile/domain/profile_repository.dart';
@@ -49,8 +51,14 @@ Future<SavedDeck?> _grant(
     await profiles.markStarterDeckGranted();
     return null;
   }
-  await decks.save(deck);
-  await decks.saveActiveId(deck.id);
+  try {
+    await decks.save(deck);
+    await decks.saveActiveId(deck.id);
+  } on Object catch (error) {
+    // Un error al guardar el mazo (por ejemplo, si el servidor lo rechaza)
+    // no debe dejar al estudiante sin menú: las cartas ya están entregadas.
+    debugPrint('Could not save the starter deck: $error');
+  }
   await profiles.markStarterDeckGranted();
   return deck;
 }

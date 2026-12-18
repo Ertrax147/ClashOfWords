@@ -7,6 +7,7 @@ import 'package:clash_of_words/features/collection/domain/collection.dart';
 import 'package:clash_of_words/features/collection/domain/collection_repository.dart';
 import 'package:clash_of_words/features/collection/domain/grant_starter_deck.dart';
 import 'package:clash_of_words/features/deck_builder/data/shared_prefs_deck_repository.dart';
+import 'package:clash_of_words/features/deck_builder/domain/deck_repository.dart';
 import 'package:clash_of_words/features/deck_builder/domain/saved_deck.dart';
 import 'package:clash_of_words/features/profile/data/shared_prefs_profile_repository.dart';
 import 'package:clash_of_words/features/profile/domain/player_profile.dart';
@@ -113,6 +114,43 @@ void main() {
     expect(await decks.loadAll(), isEmpty);
     expect((await profiles.load()).starterDeckGranted, isTrue);
   });
+
+  test('a deck that cannot be saved does not block the grant (RF-11)', () async {
+    const profiles = SharedPrefsProfileRepository(username: 'carlos');
+    final collection = LocalCollectionRepository(
+      username: 'carlos',
+      catalog: catalog,
+      random: Random(1),
+    );
+
+    final granted = await grantStarterDeckOnce(
+      profiles: profiles,
+      collection: collection,
+      decks: _FailingDecks(),
+    );
+
+    expect(granted, isNotNull);
+    expect((await profiles.load()).starterDeckGranted, isTrue);
+  });
+}
+
+/// Mazos cuyo guardado falla, como `guardar-mazo` con CARD_NOT_OWNED.
+class _FailingDecks implements DeckRepository {
+  @override
+  Future<void> save(SavedDeck deck) async =>
+      throw const DeckException('CARD_NOT_OWNED', 'Not in your collection');
+
+  @override
+  Future<void> saveActiveId(String? id) async {}
+
+  @override
+  Future<List<SavedDeck>> loadAll() async => const [];
+
+  @override
+  Future<String?> loadActiveId() async => null;
+
+  @override
+  Future<void> delete(String id) async {}
 }
 
 /// Colección cuyo servidor responde `ya_entregado: true` (API-11).

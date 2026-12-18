@@ -83,15 +83,24 @@ class SupabaseCollectionRepository implements CollectionRepository {
           {'carta_id': entry.key, 'cantidad': entry.value},
       ],
     };
+    Object? data;
     try {
       final invoke = _invokeFunction;
       if (invoke != null) {
-        await invoke('entregar-mazo-inicial', body);
+        data = await invoke('entregar-mazo-inicial', body);
       } else {
-        await client.functions.invoke('entregar-mazo-inicial', body: body);
+        data = (await client.functions.invoke(
+          'entregar-mazo-inicial',
+          body: body,
+        )).data;
       }
     } on Object catch (error) {
       debugPrint('entregar-mazo-inicial failed: $error');
+    }
+    // El estudiante ya lo recibió (por ejemplo, antes de reinstalar la app
+    // o en otra tablet): no se muestra otra vez el Starter Loot.
+    if (data is Map && data['ya_entregado'] == true) {
+      throw const StarterDeckAlreadyGranted();
     }
     return deck;
   }

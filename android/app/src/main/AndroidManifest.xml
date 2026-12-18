@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Login, tienda, canje de códigos y catálogo con Supabase (RF-08). Los
+         manifest de debug y profile lo declaran, pero el build release solo
+         usa este. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- 1 vs 1 local con Google Nearby Connections, sin internet (RF-16).
          Permisos de mínimo privilegio según la guía oficial de Nearby (RNF-05):
          - Hasta Android 11 (API 30) Nearby usa Bluetooth clásico y ubicación.

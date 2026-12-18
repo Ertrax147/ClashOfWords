@@ -4,13 +4,13 @@ import 'package:game_engine/game_engine.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimens.dart';
+import '../../../../core/widgets/card_inspector.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
 import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/domain/card_catalog.dart';
-import '../../presentation/widgets/game_ui.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_ui.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import 'card_editor_dialogs.dart';
-import 'card_inspector.dart';
 
 /// Tipo de carta para filtrar la lista.
 enum _TypeFilter {
@@ -67,6 +67,7 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
   String _query = '';
   _TypeFilter _type = _TypeFilter.all;
   _StatusFilter _status = _StatusFilter.all;
+  bool _table = false;
 
   Future<void> _toggle(CatalogEntry entry, bool active) async {
     await ref
@@ -198,6 +199,24 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
                             () => _status = value ?? _StatusFilter.all,
                           ),
                         ),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              icon: Icon(Icons.grid_view),
+                              tooltip: 'Grid view',
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              icon: Icon(Icons.table_rows),
+                              tooltip: 'Table view',
+                            ),
+                          ],
+                          selected: {_table},
+                          onSelectionChanged: (value) =>
+                              setState(() => _table = value.first),
+                        ),
                         Text(
                           '${shown.length} shown',
                           style: theme.textTheme.bodyMedium?.copyWith(
@@ -216,6 +235,31 @@ class _CardsAdminScreenState extends ConsumerState<CardsAdminScreen> {
                       icon: Icons.search_off,
                       title: 'No cards match',
                       hint: 'Try another name or filter.',
+                    )
+                  : _table
+                  ? ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                        AppSpacing.lg,
+                        AppSpacing.xl,
+                      ),
+                      itemCount: shown.length,
+                      itemBuilder: (_, index) => _CardRow(
+                        entry: shown[index],
+                        onEdit: () async {
+                          if (await showCardEditorDialog(
+                                context,
+                                shown[index],
+                              ) &&
+                              context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Card saved.')),
+                            );
+                          }
+                        },
+                        onChanged: (active) => _toggle(shown[index], active),
+                      ),
                     )
                   : GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
@@ -354,7 +398,15 @@ class _CardTile extends StatelessWidget {
                           cursor: SystemMouseCursors.click,
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: () => showCardInspector(context, entry),
+                            onTap: () => showCardViewer(
+                              context,
+                              asset: entry.imageAsset,
+                              accent: accent,
+                              speakText: card.name,
+                              shiny:
+                                  rarity == Rarity.epic ||
+                                  rarity == Rarity.legendary,
+                            ),
                           ),
                         ),
                       ),
@@ -457,6 +509,127 @@ class _CardTile extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de la vista de tabla: miniatura, nombre, tipo, Rarity, interruptor de
+/// activa/desactivada y botón de editar.
+class _CardRow extends StatelessWidget {
+  const _CardRow({
+    required this.entry,
+    required this.onChanged,
+    required this.onEdit,
+  });
+
+  final CatalogEntry entry;
+  final VoidCallback onEdit;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final card = entry.card;
+    final active = entry.active;
+    final rarity = _CardTile._rarityOf(card);
+    final accent = rarity == null ? Colors.amberAccent : rarityColor(rarity);
+    final type = switch (card) {
+      Creature() => 'Creature',
+      Item() => 'Item',
+      Effect() => 'Effect',
+      InitialEffect() => 'Initial Effect',
+    };
+    final rarityLabel = rarity == null
+        ? '—'
+        : rarity.name[0].toUpperCase() + rarity.name.substring(1);
+    final muted = active ? null : AppColors.lavender;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.input,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border(
+            left: BorderSide(
+              color: active ? accent : AppColors.panelBorder,
+              width: 4,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Image.asset(
+                    entry.imageAsset,
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0, -0.5),
+                    cacheWidth: 120,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.style_outlined, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  card.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(color: muted),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  type,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  rarityLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: active ? accent : AppColors.lavender,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                active ? 'Active' : 'Disabled',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: active ? AppColors.success : AppColors.lavender,
+                ),
+              ),
+              Semantics(
+                label: '${active ? 'Disable' : 'Enable'} ${card.name}',
+                child: Switch(
+                  key: ValueKey('card-switch-${card.id}'),
+                  value: active,
+                  onChanged: onChanged,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit ${card.name}',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined),
               ),
             ],
           ),

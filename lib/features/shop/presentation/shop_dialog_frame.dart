@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -12,6 +13,9 @@ const shopBorderColor = AppColors.panelBorder;
 
 /// Marco común de las ventanas modales de la tienda: fondo morado oscuro,
 /// borde morado, un [icon] a la izquierda del [title] y una X para cerrar.
+///
+/// Nunca es más alta que la pantalla: el título queda fijo arriba y el
+/// contenido hace scroll si no cabe (por ejemplo en un celular).
 class ShopDialogFrame extends StatelessWidget {
   /// Crea el marco con su contenido.
   const ShopDialogFrame({
@@ -40,11 +44,18 @@ class ShopDialogFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = context.isPhone;
+    final padding = phone ? AppSpacing.md : AppSpacing.lg;
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(AppSpacing.lg),
+      insetPadding: context.dialogInsetPadding,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
+        // Nunca más alta que la pantalla: el título queda fijo y el
+        // contenido hace scroll si no cabe.
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: context.maxDialogHeight,
+        ),
         child: Material(
           color: shopPanelColor,
           shape: RoundedRectangleBorder(
@@ -52,19 +63,25 @@ class ShopDialogFrame extends StatelessWidget {
             side: const BorderSide(color: shopBorderColor, width: 1.5),
           ),
           clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  padding,
+                  phone ? AppSpacing.xs : padding,
+                  padding,
+                  0,
+                ),
+                child: Row(
                   children: [
                     Icon(icon, color: iconColor),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         title,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -75,18 +92,30 @@ class ShopDialogFrame extends StatelessWidget {
                     ),
                   ],
                 ),
-                const Divider(color: shopBorderColor),
-                const SizedBox(height: AppSpacing.sm),
-                // Si el contenido cambia de alto (un aviso, la apertura de
-                // un sobre), la ventana crece o se encoge en vez de saltar.
-                AnimatedSize(
-                  duration: AppMotion.of(context, AppMotion.standard),
-                  curve: AppMotion.curve,
-                  alignment: Alignment.topCenter,
-                  child: child,
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: padding),
+                child: const Divider(color: shopBorderColor),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    padding,
+                    AppSpacing.sm,
+                    padding,
+                    padding,
+                  ),
+                  // Si el contenido cambia de alto (un aviso, la apertura de
+                  // un sobre), la ventana crece o se encoge en vez de saltar.
+                  child: AnimatedSize(
+                    duration: AppMotion.of(context, AppMotion.standard),
+                    curve: AppMotion.curve,
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

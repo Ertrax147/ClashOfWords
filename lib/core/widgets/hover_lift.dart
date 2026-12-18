@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_motion.dart';
+import 'touch_hover.dart';
 
-/// Envuelve una tarjeta para que suba un poco y brille al pasar el mouse o
-/// al enfocarla con el teclado (200 ms).
+/// Envuelve una tarjeta para que suba un poco y brille al pasar el mouse, al
+/// tocarla con el dedo o al enfocarla con el teclado (200 ms).
 ///
 /// Si recibe [onActivate], el elemento entra al orden de tabulación y se
 /// activa con Enter o Espacio; sin él, el [child] se encarga de su propio
@@ -78,7 +79,7 @@ class _HoverLiftState extends State<HoverLift> {
             },
           ),
         },
-        child: lifted,
+        child: TouchHover(onActive: _set, child: lifted),
       );
     }
     return MouseRegion(
@@ -88,7 +89,7 @@ class _HoverLiftState extends State<HoverLift> {
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: _set,
-        child: lifted,
+        child: TouchHover(onActive: _set, child: lifted),
       ),
     );
   }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-import '../theme/app_dimens.dart';
+import 'game_ui.dart';
 
-/// Panel oscuro con borde y esquinas de 16, base de tarjetas y ventanas.
+/// Panel oscuro con borde y esquinas biseladas, base de tarjetas y ventanas.
 ///
 /// Es un [Material] y no un `Container` con color, para que los `ListTile`
 /// y los `InkWell` de adentro puedan pintar sus efectos.
@@ -31,20 +31,24 @@ class AppPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      side: BorderSide(color: borderColor, width: 1.5),
-    );
+    // Marco biselado, como los paneles del juego, con un degradado suave.
+    final shape = bevelShape(cut: 12, line: borderColor, width: 1.5);
+    final content = Padding(padding: padding, child: child);
     return Material(
-      color: AppColors.panel,
+      type: MaterialType.transparency,
       shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? Padding(padding: padding, child: child)
-          : InkWell(
-              onTap: onTap,
-              child: Padding(padding: padding, child: child),
-            ),
+      child: Ink(
+        decoration: ShapeDecoration(
+          shape: shape,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF26213D), AppColors.panel, Color(0xFF191528)],
+          ),
+        ),
+        child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      ),
     );
   }
 }

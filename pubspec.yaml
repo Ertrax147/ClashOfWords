@@ -15,6 +15,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.3.2
+  flutter_tts: ^4.2.3
   game_engine:
     path: packages/game_engine
   nearby_connections: ^4.1.1
@@ -33,6 +34,10 @@ flutter:
   assets:
     - assets/catalog/
     - assets/cards/
+    - assets/packs/
+
+  shaders:
+    - shaders/foil.frag
 
   fonts:
     # Fredoka, licencia SIL OFL 1.1 (fonts.google.com/specimen/Fredoka).

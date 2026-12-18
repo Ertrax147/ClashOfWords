@@ -376,9 +376,10 @@ class MatchController extends Notifier<MatchViewState?> {
         catalog: catalog,
         log: [
           'Match against $rivalName started.',
-          ..._startLog(match, local).map(
-            (line) => line.replaceFirst('Match started. ', ''),
-          ),
+          ..._startLog(
+            match,
+            local,
+          ).map((line) => line.replaceFirst('Match started. ', '')),
         ],
         revision: 0,
         difficulty: OpponentDifficulty.easy,
@@ -433,7 +434,9 @@ class MatchController extends Notifier<MatchViewState?> {
       case PlayCardAction(:final cardId):
         final card = findMatchCard(match, cardId);
         return switch (card) {
-          MatchCard<Item>() => _explainOrNull(match.checkEquipItem(actor, card)),
+          MatchCard<Item>() => _explainOrNull(
+            match.checkEquipItem(actor, card),
+          ),
           MatchCard<Effect>() => _explainOrNull(
             match.checkPlayEffect(actor, card),
           ),
@@ -684,7 +687,7 @@ class MatchController extends Notifier<MatchViewState?> {
       InitialEffectKind.loyalty => [
         notice(
           'Opponent used $name: ${chosen!.card.name} returns to their Discard '
-              'Stack',
+          'Stack',
           from: Zone(_rival, ZoneKind.trophy),
           to: Zone(_rival, ZoneKind.discard),
         ),
@@ -1084,6 +1087,20 @@ class MatchController extends Notifier<MatchViewState?> {
           if (event.cardId != null) event.cardId!,
       },
     );
+    // Si la Creature ganadora tiene Duration y sigue en la mesa, igual se
+    // anima el golpe de vuelta a su casilla.
+    if (clashResult case ClashWin(:final winner)) {
+      final winnerPlayer = winner == ClashSide.first ? Player.one : Player.two;
+      final survivor = current.match.area(winnerPlayer).creatureInPlay;
+      if (survivor != null) {
+        final zone = Zone(winnerPlayer, ZoneKind.creature);
+        moves.insertAll(0, [
+          MatchMove(card: survivor.creature, from: zone, to: zone),
+          for (final item in survivor.items)
+            MatchMove(card: item, from: zone, to: zone),
+        ]);
+      }
+    }
     _zones = after;
     final allEvents = [...current.events, ...newEvents];
     final batch = moves.isEmpty
@@ -1224,17 +1241,17 @@ String explain(InvalidPlayReason reason) => switch (reason) {
 /// jugador de esta tablet.
 String describe(ClashResult result, {Player local = humanPlayer}) =>
     switch (result) {
-  ClashWin(:final winner, :final reason) =>
-    '${winner == sideOf(local) ? 'You win' : 'You lose'} the Clash '
-        '${switch (reason) {
-          WinReason.rarity => 'by Rarity',
-          WinReason.power => 'by Power',
-          WinReason.commitment => 'thanks to Commitment',
-        }}.',
-  ClashTie(:final reason) =>
-    "Tie! ${reason == TieReason.sameClass ? 'Same Class' : 'Same Power'}. "
-        'The next Clash decides it.',
-};
+      ClashWin(:final winner, :final reason) =>
+        '${winner == sideOf(local) ? 'You win' : 'You lose'} the Clash '
+            '${switch (reason) {
+              WinReason.rarity => 'by Rarity',
+              WinReason.power => 'by Power',
+              WinReason.commitment => 'thanks to Commitment',
+            }}.',
+      ClashTie(:final reason) =>
+        "Tie! ${reason == TieReason.sameClass ? 'Same Class' : 'Same Power'}. "
+            'The next Clash decides it.',
+    };
 
 /// Explica en inglés, para el estudiante, qué regla decidió el Clash entre
 /// las Creatures con los valores [first] y [second] (RF-04, CU-01).

@@ -66,6 +66,44 @@ void main() {
       ]);
     });
 
+    test(
+      'a won Clash with remaining Duration still includes the staying winner',
+      () {
+        final mine = catalog.cardsOf<Creature>().firstWhere(
+          (c) => c.rarity == Rarity.epic && c.duration != ClashDuration.one,
+        );
+        final theirs = creatureOf(catalog, Rarity.common);
+        final container = startGame(
+          catalog,
+          human: [mine],
+          system: [theirs],
+          humanKind: InitialEffectKind.leadership,
+        );
+        controllerOf(container).reveal();
+        skipEvents(container);
+
+        controllerOf(container).clash();
+
+        final batch = viewOf(container).moves!;
+        expect(
+          batch.clashResult,
+          const ClashWin(ClashSide.first, WinReason.rarity),
+        );
+        expect(described(batch), [
+          '${mine.name}: one creature -> one creature',
+          '${theirs.name}: two creature -> one trophy',
+        ]);
+        expect(viewOf(container).hiddenCardIds, hasLength(2));
+
+        controllerOf(container).finishMoves();
+        expect(viewOf(container).hiddenCardIds, isEmpty);
+        expect(
+          viewOf(container).match.area(humanPlayer).creatureInPlay?.creature.card,
+          mine,
+        );
+      },
+    );
+
     test('equipping an item moves it from the hand to the creature', () {
       final axe = catalog.cardsOf<Item>().firstWhere(
         (item) => item.name == 'Fire Axe',

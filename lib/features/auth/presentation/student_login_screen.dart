@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -181,7 +182,10 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
       child: cardBody,
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * 16), child: child),
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 16),
+          child: child,
+        ),
       ),
     );
 
@@ -192,19 +196,24 @@ class _StudentLoginScreenState extends ConsumerState<StudentLoginScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 720;
+              // En un celular el logo y los márgenes se achican para que el
+              // formulario quepa sin tanto scroll.
+              final phone = context.isPhone;
               return Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(phone ? 12 : 24),
                   child: wide
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            const SizedBox(
-                              width: 260,
-                              child: AppLogo(size: 120),
+                            SizedBox(
+                              width: phone ? 200 : 260,
+                              child: AppLogo(size: phone ? 72 : 120),
                             ),
-                            const SizedBox(width: AppSpacing.xxl),
+                            SizedBox(
+                              width: phone ? AppSpacing.lg : AppSpacing.xxl,
+                            ),
                             Flexible(child: card),
                           ],
                         )

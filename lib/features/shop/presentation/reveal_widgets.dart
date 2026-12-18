@@ -8,6 +8,7 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
+import 'pack_effects.dart';
 
 /// Rarity de una carta; `null` para un Initial Effect, que no tiene.
 Rarity? rarityOfCard(GameCard card) => switch (card) {
@@ -63,6 +64,7 @@ class FlipRevealCard extends StatelessWidget {
     required this.catalog,
     required this.height,
     this.showLabel = true,
+    this.aura = false,
   });
 
   /// Avance del giro y del destello, de 0 (boca abajo) a 1 (revelada).
@@ -79,6 +81,10 @@ class FlipRevealCard extends StatelessWidget {
 
   /// Si muestra el nombre de la Rarity debajo al revelarse.
   final bool showLabel;
+
+  /// Si, boca abajo, la carta late con el color de su Rarity (Rare o mejor)
+  /// para anunciar lo que hay dentro antes de darla vuelta.
+  final bool aura;
 
   @override
   Widget build(BuildContext context) {
@@ -104,25 +110,27 @@ class FlipRevealCard extends StatelessWidget {
             final burst = value <= 0.5 ? 0.0 : sin(pi * (value - 0.5) / 0.5);
             // Brillo que se queda en las cartas que lo merecen.
             final settled = value >= 1 ? strength : 0.0;
-            final intensity = max(burst * (0.4 + 0.6 * strength), settled * 0.7);
+            final intensity = max(
+              burst * (0.4 + 0.6 * strength),
+              settled * 0.7,
+            );
+            // Un solo brillo del color de la Rarity; el de las Legendary es
+            // más ancho y más fuerte.
             final shadows = <BoxShadow>[
               if (glow != null && intensity > 0)
                 BoxShadow(
-                  color: glow.withValues(alpha: 0.9 * intensity),
-                  blurRadius: 14 + 30 * intensity * (0.5 + strength / 2),
-                  spreadRadius: 1 + 6 * intensity * strength,
-                ),
-              // Un destello blanco para Epic y Legendary.
-              if (strength >= 0.85 && burst > 0)
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.6 * burst),
-                  blurRadius: 40 * burst,
+                  color: glow.withValues(alpha: 0.85 * intensity),
+                  blurRadius: 16 + 34 * intensity * (0.5 + strength / 2),
+                  spreadRadius: 1 + 8 * intensity * strength * strength,
                 ),
             ];
+            // La carta crece un poco con el brillo de las más raras.
+            final pop = 1 + 0.08 * burst * strength;
             return Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.001)
+                ..setEntry(3, 2, 0.0011)
+                ..scaleByDouble(pop, pop, pop, 1)
                 ..rotateY(angle),
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -132,7 +140,42 @@ class FlipRevealCard extends StatelessWidget {
                 child: SizedBox(
                   width: width,
                   height: height,
-                  child: showFront ? front : back,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Aviso de rareza antes de darla vuelta.
+                      if (aura &&
+                          glow != null &&
+                          strength >= 0.65 &&
+                          value < 0.02)
+                        Positioned.fill(
+                          child: PulseAura(color: glow, strength: strength),
+                        ),
+                      // Grosor de la carta: láminas detrás de la cara, que se
+                      // ven de canto cuando gira.
+                      for (var k = 4; k >= 1; k--)
+                        Positioned.fill(
+                          child: Transform(
+                            transform: Matrix4.translationValues(
+                              0,
+                              0,
+                              -k * 1.1,
+                            ),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: radius,
+                                color: Color.lerp(
+                                  const Color(0xFF9C9684),
+                                  const Color(0xFFEDE7D3),
+                                  k / 4,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Positioned.fill(child: showFront ? front : back),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -193,35 +236,58 @@ class RaritySummary extends StatelessWidget {
       runSpacing: AppSpacing.sm,
       children: [
         for (final entry in counts.entries)
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xs,
-            ),
+          DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.input,
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(
-                color: colors[entry.key]!.withValues(alpha: 0.6),
+              gradient: LinearGradient(
+                colors: [
+                  colors[entry.key]!.withValues(alpha: 0.28),
+                  AppColors.input,
+                ],
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: colors[entry.key],
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  '${entry.value} ${entry.key}',
-                  style: theme.textTheme.labelSmall,
+              border: Border.all(
+                color: colors[entry.key]!.withValues(alpha: 0.85),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: colors[entry.key]!.withValues(alpha: 0.3),
+                  blurRadius: 12,
                 ),
               ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 7,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: colors[entry.key],
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors[entry.key]!.withValues(alpha: 0.9),
+                          blurRadius: 8,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '${entry.value} ${entry.key}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

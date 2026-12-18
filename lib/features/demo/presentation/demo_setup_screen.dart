@@ -12,6 +12,7 @@ import '../../match/presentation/match_controller.dart';
 import '../../match/presentation/match_screen.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../domain/demo_deck.dart';
+import '../../../core/layout/screen_size.dart';
 
 /// Pantalla para preparar una partida de demostración: mazo e Initial Effect
 /// de cada jugador, y si los Decks se barajan o se respeta su orden.
@@ -87,7 +88,7 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
   Widget build(BuildContext context) {
     final catalogState = ref.watch(catalogProvider);
     final decksState = ref.watch(savedDecksProvider);
-    final compact = MediaQuery.sizeOf(context).height < 600;
+    final compact = context.isCompactHeight;
     final catalogLoaded = catalogState.value;
     final decksLoaded = decksState.value;
 
@@ -110,18 +111,20 @@ class _DemoSetupScreenState extends ConsumerState<DemoSetupScreen> {
               ]
             : null,
       ),
-      body: switch ((catalogState, decksState)) {
-        (AsyncData(value: final catalog), AsyncData(value: final decks)) =>
-          _buildSetup(catalog, decks, compact),
-        (AsyncError(:final error), _) ||
-        (_, AsyncError(:final error)) => Center(
-          child: Text(
-            'Could not load the demo: $error',
-            style: const TextStyle(color: Colors.redAccent),
+      body: SafeArea(
+        child: switch ((catalogState, decksState)) {
+          (AsyncData(value: final catalog), AsyncData(value: final decks)) =>
+            _buildSetup(catalog, decks, compact),
+          (AsyncError(:final error), _) ||
+          (_, AsyncError(:final error)) => Center(
+            child: Text(
+              'Could not load the demo: $error',
+              style: const TextStyle(color: Colors.redAccent),
+            ),
           ),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
     );
   }
 

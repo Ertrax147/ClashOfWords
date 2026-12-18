@@ -106,89 +106,93 @@ class _RedeemDialogState extends ConsumerState<RedeemDialog> {
   Widget build(BuildContext context) {
     final cards = _cards;
     final theme = Theme.of(context);
-    return ShopDialogFrame(
-      icon: Icons.card_giftcard,
-      iconColor: AppColors.gift,
-      title: 'Redeem Reward Code',
-      maxWidth: cards == null ? 440 : 560,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_success != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Semantics(
-                liveRegion: true,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.check_circle,
-                      color: AppColors.success,
-                      size: 20,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        _success!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: AppColors.success,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (cards != null)
-            PackOpeningView(
+    return PackTakeover(
+      open: cards != null,
+      takeover: cards == null
+          ? const SizedBox.shrink()
+          : PackOpeningView(
               cardIds: cards,
               onDone: () => Navigator.of(context).pop(),
-            )
-          else ...[
-            Text(
-              'Enter a code distributed by your teacher to claim extra coins '
-              'or random cards packs.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.lavender,
-              ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Reward code',
-                hintText: 'e.g. CLASH2026',
-                prefixIcon: Icon(Icons.confirmation_number_outlined),
-              ),
-              onSubmitted: (_) => _claim(),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            GradientButton(
-              onPressed: _busy ? null : _claim,
-              child: const Text('Claim Reward'),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.error,
+      child: ShopDialogFrame(
+        icon: Icons.card_giftcard,
+        iconColor: AppColors.gift,
+        title: 'Redeem Reward Code',
+        maxWidth: cards == null ? 440 : 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_success != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.check_circle,
+                        color: AppColors.success,
+                        size: 20,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text(
+                          _success!,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: AppColors.success,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+            if (cards == null) ...[
+              Text(
+                'Enter a code distributed by your teacher to claim extra coins '
+                'or random cards packs.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppColors.lavender,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Reward code',
+                  hintText: 'e.g. CLASH2026',
+                  prefixIcon: Icon(Icons.confirmation_number_outlined),
+                ),
+                onSubmitted: (_) => _claim(),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              GradientButton(
+                onPressed: _busy ? null : _claim,
+                child: const Text('Claim Reward'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }

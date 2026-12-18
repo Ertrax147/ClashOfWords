@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
+import '../../../core/widgets/fading_scroll_row.dart';
 import '../../../core/widgets/app_background.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/filter_dropdown.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/theme/rarity_colors.dart';
+import '../../../core/widgets/game_widgets.dart';
 import '../../match/presentation/widgets/card_detail.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../catalog_providers.dart';
@@ -80,6 +83,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Card catalog')),
       body: AppBackground(
+        embers: true,
         child: catalogState.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
@@ -105,7 +109,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     }.toList()..sort((a, b) => a.name.compareTo(b.name));
     final cards = catalog.cards.where(_passesFilters).toList();
 
-    final compact = MediaQuery.sizeOf(context).height < 600;
+    final compact = context.isCompactHeight;
     final filters = <Widget>[
       SizedBox(
         width: 220,
@@ -138,19 +142,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         ],
         onChanged: (value) => setState(() => _class = value),
       ),
-      FilterDropdown<Rarity?>(
-        value: _rarity,
-        hint: 'Rarity',
-        items: [
-          const DropdownMenuItem(child: Text('Any Rarity')),
-          for (final rarity in Rarity.values)
-            DropdownMenuItem(
-              value: rarity,
-              child: Text(_capitalized(rarity.name)),
-            ),
-        ],
-        onChanged: (value) => setState(() => _rarity = value),
+      RarityChip(
+        label: 'All rarities',
+        color: AppColors.lavender,
+        selected: _rarity == null,
+        onTap: () => setState(() => _rarity = null),
       ),
+      for (final rarity in Rarity.values)
+        RarityChip(
+          label: _capitalized(rarity.name),
+          color: rarityAccent(rarity),
+          selected: _rarity == rarity,
+          onTap: () =>
+              setState(() => _rarity = _rarity == rarity ? null : rarity),
+        ),
       Text(
         '${cards.length} of ${catalog.cards.length} cards',
         style: Theme.of(
@@ -166,8 +171,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           // En pantallas bajas los filtros ocupan una sola fila que se
           // desplaza, para dejar espacio a las cartas.
           child: compact
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+              ? FadingHorizontalScroll(
                   child: Row(
                     children: [
                       for (final filter in filters)
@@ -209,10 +213,17 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     final card = cards[index];
                     return LayoutBuilder(
                       builder: (context, constraints) {
-                        void open() => showCardDetail(context, card, catalog);
-                        return HoverLift(
+                        void open() =>
+                            showCardDetail(context, card, catalog, shiny: true);
+                        final rarity = _rarityOf(card);
+                        return TiltCardButton(
+                          glow: accentOfCard(card),
                           radius: constraints.maxHeight * 0.04,
                           onActivate: open,
+                          idleGlow: idleGlowOf(rarity),
+                          shiny:
+                              rarity == Rarity.epic ||
+                              rarity == Rarity.legendary,
                           child: CardView(
                             card: card,
                             catalog: catalog,

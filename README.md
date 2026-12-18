@@ -97,6 +97,32 @@ Los commits son pequeños, en español y con prefijo: `feat:`, `fix:`, `docs:`, 
 
 Antes de abrir un Pull Request, los tests deben pasar y `flutter analyze` no debe mostrar errores. No se hace force push a `main` ni a `dev`.
 
+## Integración y entrega continua
+
+- **CI** ([`ci.yml`](.github/workflows/ci.yml)): en cada push a `dev` y en cada Pull Request hacia `dev` corre `flutter analyze`, los tests de la app y del motor, y construye un APK debug que queda como artefacto del run durante 7 días.
+- **CD** ([`release.yml`](.github/workflows/release.yml)): en cada push a `main`, o a mano desde la pestaña *Actions* (*Release* → *Run workflow*), repite el análisis y los tests, construye el APK release conectado a Supabase y lo publica en *Releases* con el tag `v<versión del pubspec>-run.<número del run>`. Si están los secrets del backend, además aplica las migraciones pendientes y despliega las Edge Functions de `supabase/`.
+
+El APK queda en la página *Releases* del repositorio y se instala descargándolo en la tablet. Por ahora se firma con la llave de debug.
+
+### Secrets
+
+Se configuran en *Settings → Secrets and variables → Actions*:
+
+| Secret | Obligatorio | De dónde sale |
+|---|---|---|
+| `SUPABASE_URL` | Sí, para el APK | Supabase → *Project Settings* → *Data API*: *Project URL* |
+| `SUPABASE_ANON_KEY` | Sí, para el APK | Supabase → *Project Settings* → *API Keys*: la clave *publishable* (o *anon*). Nunca la *service_role* |
+| `TEACHER_PIN` | No | El PIN del profesor que usa la app |
+| `SUPABASE_ACCESS_TOKEN` | Para el backend | Supabase → *Account* → *Access Tokens* → *Generate new token* |
+| `SUPABASE_PROJECT_REF` | Para el backend | El id del proyecto: *Project Settings* → *General* → *Project ID* (también está en la URL del panel) |
+| `SUPABASE_DB_PASSWORD` | Para el backend | La contraseña de la base que se eligió al crear el proyecto (se puede cambiar en *Database* → *Settings*) |
+
+Sin `SUPABASE_URL` o `SUPABASE_ANON_KEY` el release falla con un mensaje que dice cuál falta. Sin los tres secrets del backend, el despliegue de Supabase se salta y el APK se publica igual.
+
+Si las Edge Functions del proyecto están desplegadas sin verificación de JWT, hay que crear la *variable* (no secret) `SUPABASE_FUNCTIONS_NO_VERIFY_JWT` con el valor `true`, para que el CD las despliegue igual.
+
+Si el esquema de la base se creó a mano (por ejemplo, pegando el SQL en el panel), Supabase no sabe que la migración ya está aplicada y `supabase db push` falla al intentar crear tablas que ya existen. En ese caso, se marca como aplicada una sola vez con `supabase migration repair --status applied 20261216000001`.
+
 ## Problemas conocidos
 
 ### Windows: `Unable to establish loopback connection` al compilar

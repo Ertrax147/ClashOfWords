@@ -64,12 +64,11 @@ class CardModel {
   final bool active;
 
   /// Entrada del catálogo con la imagen que corresponde en [imageFolder].
-  CatalogEntry toEntry(String imageFolder) =>
-      CatalogEntry(
-        card: card,
-        imageAsset: '$imageFolder/${card.id}.jpg',
-        active: active,
-      );
+  CatalogEntry toEntry(String imageFolder) => CatalogEntry(
+    card: card,
+    imageAsset: '$imageFolder/${card.id}.jpg',
+    active: active,
+  );
 
   static GameCard _cardFrom(Map<String, dynamic> json) {
     final id = json['id'] as String;

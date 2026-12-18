@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
@@ -11,7 +12,7 @@ import '../../../core/widgets/account_chip.dart';
 import '../../../core/widgets/app_panel.dart';
 import '../../../core/widgets/card_back.dart';
 import '../../../core/widgets/coins_chip.dart';
-import '../../../core/widgets/hover_lift.dart';
+import '../../../core/widgets/game_ui.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../catalog/catalog_providers.dart';
@@ -62,7 +63,11 @@ class StudentHomeScreen extends ConsumerWidget {
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
+    // En un celular en horizontal el alto es poco: todo se achica para que
+    // el menú quepa bajo la barra de arriba sin taparse.
+    final phone = context.isPhone;
     final menu = _MenuLayout(
+      compact: phone,
       deckBuilder: _MenuItem(
         icon: Icons.style,
         label: 'Deck Builder',
@@ -134,6 +139,7 @@ class StudentHomeScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AppBackground(
+        embers: true,
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -152,7 +158,7 @@ class StudentHomeScreen extends ConsumerWidget {
                 // Cuenta a la izquierda y botones a la derecha arriba; el
                 // logo y el menú, centrados en el resto de la pantalla.
                 return Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: EdgeInsets.all(phone ? 10 : 20),
                   child: Column(
                     children: [
                       Row(
@@ -163,6 +169,7 @@ class StudentHomeScreen extends ConsumerWidget {
                           Expanded(child: topBar),
                         ],
                       ),
+                      SizedBox(height: phone ? 8 : 0),
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, area) => SingleChildScrollView(
@@ -175,11 +182,11 @@ class StudentHomeScreen extends ConsumerWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    const SizedBox(
-                                      width: 240,
-                                      child: AppLogo(size: 88),
+                                    SizedBox(
+                                      width: phone ? 150 : 240,
+                                      child: AppLogo(size: phone ? 52 : 88),
                                     ),
-                                    const SizedBox(width: 24),
+                                    SizedBox(width: phone ? 12 : 24),
                                     Flexible(
                                       child: ConstrainedBox(
                                         constraints: const BoxConstraints(
@@ -365,11 +372,15 @@ class _MenuItem {
 /// Los elementos aparecen escalonados al entrar (300 ms cada uno).
 class _MenuLayout extends StatefulWidget {
   const _MenuLayout({
+    required this.compact,
     required this.deckBuilder,
     required this.play,
     required this.small,
     required this.demo,
   });
+
+  /// Versión baja, para un celular en horizontal.
+  final bool compact;
 
   final _MenuItem deckBuilder;
   final _MenuItem play;
@@ -441,26 +452,33 @@ class _MenuLayoutState extends State<_MenuLayout>
         LayoutBuilder(
           builder: (context, constraints) {
             final twoColumns = constraints.maxWidth >= 480;
-            final deck = _entrance(0, _BigCard(item: widget.deckBuilder));
-            final play = _entrance(1, _BigCard(item: widget.play, glow: true));
+            final compact = widget.compact;
+            final deck = _entrance(
+              0,
+              _BigCard(item: widget.deckBuilder, compact: compact),
+            );
+            final play = _entrance(
+              1,
+              _BigCard(item: widget.play, glow: true, compact: compact),
+            );
             return twoColumns
                 ? IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: deck),
-                        const SizedBox(width: 16),
                         Expanded(child: play),
+                        const SizedBox(width: 16),
+                        Expanded(child: deck),
                       ],
                     ),
                   )
-                : Column(children: [deck, const SizedBox(height: 12), play]);
+                : Column(children: [play, const SizedBox(height: 12), deck]);
           },
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: widget.compact ? 8 : 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 12.0;
+            final gap = widget.compact ? 8.0 : 12.0;
             final columns = constraints.maxWidth >= 3 * 150 + 2 * gap ? 3 : 1;
             final width =
                 (constraints.maxWidth - (columns - 1) * gap) / columns;
@@ -477,7 +495,7 @@ class _MenuLayoutState extends State<_MenuLayout>
             );
           },
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: widget.compact ? 2 : 8),
         _entrance(
           5,
           Center(
@@ -498,10 +516,13 @@ class _MenuLayoutState extends State<_MenuLayout>
 /// Tarjeta alta: título centrado y el ícono grande abajo. Con [glow], un
 /// brillo naranja suave la marca como la acción principal.
 class _BigCard extends StatelessWidget {
-  const _BigCard({required this.item, this.glow = false});
+  const _BigCard({required this.item, this.glow = false, this.compact = false});
 
   final _MenuItem item;
   final bool glow;
+
+  /// Versión baja, para un celular en horizontal.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -514,9 +535,11 @@ class _BigCard extends StatelessWidget {
         key: ValueKey('menu-${item.label}'),
         onTap: item.onTap,
         borderColor: glow ? AppColors.orange : AppColors.panelBorder,
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+        padding: compact
+            ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
+            : const EdgeInsets.fromLTRB(16, 20, 16, 20),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 170),
+          constraints: BoxConstraints(minHeight: compact ? 0 : 170),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -535,47 +558,28 @@ class _BigCard extends StatelessWidget {
                   color: AppColors.lavender,
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: compact ? 6 : 16),
               if (item.showDeck)
-                const SizedBox(height: 72, child: CardBackStack(height: 70))
+                SizedBox(
+                  height: compact ? 46 : 72,
+                  child: CardBackStack(height: compact ? 44 : 70),
+                )
               else
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: item.accent.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    size: 42,
-                    color: item.accent == AppColors.accent
-                        ? AppColors.lavender
-                        : item.accent,
-                  ),
+                Medallion(
+                  icon: item.icon,
+                  size: compact ? 46 : 76,
+                  ring: item.accent == AppColors.accent ? gold : item.accent,
                 ),
             ],
           ),
         ),
       ),
     );
-    return HoverLift(
-      glowColor: glow ? AppColors.orange : AppColors.accent,
-      child: glow
-          ? DecoratedBox(
-              // Brillo naranja suave y fijo, siempre visible.
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.orange.withValues(alpha: 0.25),
-                    blurRadius: 20,
-                  ),
-                ],
-              ),
-              child: card,
-            )
-          : card,
+    return TiltCard(
+      glow: glow ? AppColors.orange : AppColors.accent,
+      radius: 14,
+      idleGlow: glow ? 0.3 : 0.12,
+      child: card,
     );
   }
 }
@@ -588,7 +592,9 @@ class _SmallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HoverLift(
+    return TiltCard(
+      radius: 12,
+      glare: false,
       child: Semantics(
         button: true,
         label: item.label,

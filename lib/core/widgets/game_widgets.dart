@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_dimens.dart';
-import '../../../../core/theme/app_motion.dart';
-import '../../../../core/widgets/gradient_button.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_motion.dart';
+import '../theme/rarity_colors.dart';
+import 'gradient_button.dart';
 import 'game_ui.dart';
+import 'touch_hover.dart';
 
 /// Piezas visuales compartidas por las secciones del panel del profesor:
 /// aparición escalonada, tarjetas con efecto al pasar el mouse, encabezados
@@ -15,13 +17,7 @@ import 'game_ui.dart';
 /// ninguna repite su animación sola: así no mantienen la pantalla ocupada.
 
 /// Color de una [Rarity] en el panel (franja, chip y brillo).
-Color rarityColor(Rarity rarity) => switch (rarity) {
-  Rarity.common => const Color(0xFF9CA3AF),
-  Rarity.uncommon => const Color(0xFF34D399),
-  Rarity.rare => const Color(0xFF60A5FA),
-  Rarity.epic => const Color(0xFFC084FC),
-  Rarity.legendary => const Color(0xFFFBBF24),
-};
+Color rarityColor(Rarity rarity) => rarityAccent(rarity);
 
 /// Hace aparecer a [child] con un fundido y un leve deslizamiento hacia
 /// arriba, una sola vez, como las cartas que se reparten al empezar una
@@ -280,19 +276,23 @@ class _HoverCardState extends State<HoverCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (value) => setState(() => _focused = value),
-        child: Opacity(
-          opacity: widget.dimmed ? 0.6 : 1,
-          child: AnimatedSlide(
-            duration: duration,
-            curve: AppMotion.curve,
-            offset: _hovered && !widget.selected
-                ? const Offset(0.004, -0.02)
-                : Offset.zero,
-            child: card,
+      // Con el dedo se enciende mientras se toca.
+      child: TouchHover(
+        onActive: (value) => setState(() => _hovered = value),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Opacity(
+            opacity: widget.dimmed ? 0.6 : 1,
+            child: AnimatedSlide(
+              duration: duration,
+              curve: AppMotion.curve,
+              offset: _hovered && !widget.selected
+                  ? const Offset(0.004, -0.02)
+                  : Offset.zero,
+              child: card,
+            ),
           ),
         ),
       ),
@@ -539,4 +539,160 @@ class DialogTitle extends StatelessWidget {
       Expanded(child: Text(text)),
     ],
   );
+}
+
+/// Carta que se inclina con el mouse o el dedo y se activa con Enter o
+/// Espacio: la base
+/// de las grillas de cartas del álbum, el catálogo y el Deck Builder.
+class TiltCardButton extends StatelessWidget {
+  /// Crea el botón sobre [child]; [onActivate] corre con un toque lo maneje
+  /// el propio [child] o no.
+  const TiltCardButton({
+    super.key,
+    required this.child,
+    required this.onActivate,
+    this.glow = AppColors.accent,
+    this.radius = 12,
+    this.shiny = false,
+    this.idleGlow = 0.18,
+    this.glare = true,
+  });
+
+  /// La carta.
+  final Widget child;
+
+  /// Acción de Enter o Espacio.
+  final VoidCallback onActivate;
+
+  /// Color del resplandor (el de su Rarity).
+  final Color glow;
+
+  /// Radio de las esquinas de la carta.
+  final double radius;
+
+  /// Si lleva reflejo holográfico (épicas y legendarias).
+  final bool shiny;
+
+  /// Resplandor en reposo, de 0 a 1.
+  final double idleGlow;
+
+  /// Si muestra el reflejo blanco que sigue al puntero.
+  final bool glare;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+    mouseCursor: SystemMouseCursors.click,
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) {
+          onActivate();
+          return null;
+        },
+      ),
+    },
+    child: TiltCard(
+      glow: glow,
+      radius: radius,
+      holo: shiny,
+      glare: glare,
+      idleGlow: idleGlow,
+      child: child,
+    ),
+  );
+}
+
+/// Brillo en reposo de una carta según su Rarity: las comunes quedan planas
+/// y las raras brillan.
+double idleGlowOf(Rarity? rarity) => switch (rarity) {
+  Rarity.common => 0,
+  Rarity.uncommon => 0.14,
+  Rarity.rare => 0.5,
+  Rarity.epic || Rarity.legendary || null => 0.6,
+};
+
+/// Filtro de Rarity: un punto de color, el nombre y, si se da, cuántas hay.
+class RarityChip extends StatelessWidget {
+  /// Crea el filtro.
+  const RarityChip({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.progress,
+  });
+
+  /// Nombre de la Rarity.
+  final String label;
+
+  /// Color del punto y del borde.
+  final Color color;
+
+  /// Avance opcional, por ejemplo "3/40".
+  final String? progress;
+
+  /// Si es el filtro elegido.
+  final bool selected;
+
+  /// Acción al tocarlo.
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: progress == null ? label : '$label $progress',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.quick),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs + 2,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? color.withValues(alpha: 0.22) : AppColors.input,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(
+              color: selected ? color : color.withValues(alpha: 0.35),
+              width: selected ? 2 : 1,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: color.withValues(alpha: 0.4),
+                      blurRadius: 10,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(label, style: theme.textTheme.labelLarge),
+              if (progress != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  progress!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

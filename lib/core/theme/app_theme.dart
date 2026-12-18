@@ -116,7 +116,10 @@ ThemeData buildAppTheme() {
       },
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.panel,
+      backgroundColor: Color(0xFF1A1630),
+      // Filete dorado debajo de la barra.
+      shape: Border(bottom: BorderSide(color: Color(0x80D9B35A), width: 1.5)),
+
       foregroundColor: AppColors.textPrimary,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -194,7 +197,14 @@ ThemeData buildAppTheme() {
     chipTheme: ChipThemeData(
       backgroundColor: AppColors.panel,
       selectedColor: AppColors.accent,
-      side: const BorderSide(color: AppColors.panelBorder),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => BorderSide(
+          color: states.contains(WidgetState.selected)
+              ? const Color(0xFFD9B35A)
+              : AppColors.panelBorder,
+          width: states.contains(WidgetState.selected) ? 2 : 1,
+        ),
+      ),
       shape: const StadiumBorder(),
       showCheckmark: false,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),

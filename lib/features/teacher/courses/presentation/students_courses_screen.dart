@@ -8,8 +8,8 @@ import '../../../../core/theme/app_dimens.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/filter_dropdown.dart';
-import '../../presentation/widgets/game_ui.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_ui.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import '../domain/course.dart';
 import '../domain/roster_repository.dart';
 import '../domain/student_account.dart';
@@ -431,7 +431,6 @@ class _StudentTile extends ConsumerWidget {
   }
 }
 
-/// Coins, cartas, compras de sobres y códigos canjeados de un estudiante (CU-14).
 /// Elige otro curso para el estudiante (CU-14).
 class _MoveStudentDialog extends ConsumerStatefulWidget {
   const _MoveStudentDialog({required this.student, required this.from});
@@ -488,6 +487,7 @@ class _MoveStudentDialogState extends ConsumerState<_MoveStudentDialog> {
     ];
     final selected = _targetId ?? (others.isEmpty ? null : others.first.id);
     return AlertDialog(
+      scrollable: true,
       title: DialogTitle(
         icon: Icons.drive_file_move_outlined,
         text: 'Move ${widget.student.username}',
@@ -597,6 +597,7 @@ class _DeleteStudentDialogState extends ConsumerState<_DeleteStudentDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      scrollable: true,
       title: DialogTitle(
         icon: Icons.delete_outline,
         text: 'Delete ${widget.student.username}?',

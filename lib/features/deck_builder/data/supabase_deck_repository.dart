@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/connectivity/connectivity_service.dart';
@@ -262,9 +263,18 @@ class SupabaseDeckRepository implements DeckRepository {
       // guarda igual en la tablet.
       if (e.codigo == deckRuleViolationCode) {
         final rule = e.detalles['regla'] as String?;
-        throw DeckException(rule ?? e.codigo, e.mensaje);
+        final rules = e.detalles['reglas'];
+        final onlyOwnership =
+            rule == cardNotOwnedRuleCode &&
+            (rules is! List || rules.every((r) => r == cardNotOwnedRuleCode));
+        // La colección en Supabase todavía no tiene cartas que la tablet sí
+        // (por ejemplo, el mazo inicial recién entregado): el mazo se guarda
+        // en la tablet en vez de bloquear al estudiante.
+        if (!onlyOwnership) throw DeckException(rule ?? e.codigo, e.mensaje);
+        debugPrint('guardar-mazo: ${e.mensaje} Saved on this tablet only.');
       }
-      if (const {400, 403, 422}.contains(e.statusCode)) {
+      if (e.codigo != deckRuleViolationCode &&
+          const {400, 403, 422}.contains(e.statusCode)) {
         throw DeckException(e.codigo, e.mensaje);
       }
     } on DeckException {

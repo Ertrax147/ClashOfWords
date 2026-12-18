@@ -118,6 +118,28 @@ void main() {
     ]);
   });
 
+  test('save guarda en la tablet si Supabase solo reclama cartas que no '
+      'están en su colección (CARD_NOT_OWNED)', () async {
+    final local = _InMemoryDeckRepository();
+    final repo = SupabaseDeckRepository(
+      localFallback: local,
+      currentUserId: () => 'student-1',
+      invokeFunction: (_, _) async => throw const ApiError(
+        codigo: deckRuleViolationCode,
+        mensaje: "Solo tienes 0 copias de 'pirate-parrot'.",
+        statusCode: 422,
+        detalles: {
+          'regla': 'CARD_NOT_OWNED',
+          'reglas': ['CARD_NOT_OWNED'],
+        },
+      ),
+    );
+
+    await repo.save(const SavedDeck(id: uuidDeck, name: 'Starter deck'));
+
+    expect(local.decks.single.name, 'Starter deck');
+  });
+
   test('save cae al guardado local si guardar-mazo no está desplegada', () async {
     final local = _InMemoryDeckRepository();
     await local.save(const SavedDeck(id: 'old-local', name: 'Deck'));
@@ -214,9 +236,9 @@ void main() {
       invokeFunction: (_, _) async {
         throw const ApiError(
           codigo: deckRuleViolationCode,
-          mensaje: 'No tienes copias suficientes',
+          mensaje: 'Máximo 3 copias por carta',
           statusCode: 422,
-          detalles: {'regla': cardNotOwnedRuleCode},
+          detalles: {'regla': maxCopiesRuleCode},
         );
       },
     );
@@ -231,7 +253,7 @@ void main() {
         ),
       ),
       throwsA(
-        isA<DeckException>().having((e) => e.code, 'code', cardNotOwnedRuleCode),
+        isA<DeckException>().having((e) => e.code, 'code', maxCopiesRuleCode),
       ),
     );
     expect(local.decks, isEmpty);

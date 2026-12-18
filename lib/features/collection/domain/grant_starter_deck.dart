@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../deck_builder/domain/deck_repository.dart';
 import '../../deck_builder/domain/saved_deck.dart';
 import '../../profile/domain/profile_repository.dart';
@@ -40,9 +42,23 @@ Future<SavedDeck?> _grant(
   CollectionRepository collection,
   DeckRepository decks,
 ) async {
-  final deck = await collection.grantStarterDeck();
-  await decks.save(deck);
-  await decks.saveActiveId(deck.id);
+  final SavedDeck deck;
+  try {
+    deck = await collection.grantStarterDeck();
+  } on StarterDeckAlreadyGranted {
+    // El servidor ya se lo había entregado: se recuerda en la tablet y no se
+    // guarda otro mazo inicial ni se muestra el Starter Loot.
+    await profiles.markStarterDeckGranted();
+    return null;
+  }
+  try {
+    await decks.save(deck);
+    await decks.saveActiveId(deck.id);
+  } on Object catch (error) {
+    // Un error al guardar el mazo (por ejemplo, si el servidor lo rechaza)
+    // no debe dejar al estudiante sin menú: las cartas ya están entregadas.
+    debugPrint('Could not save the starter deck: $error');
+  }
   await profiles.markStarterDeckGranted();
   return deck;
 }

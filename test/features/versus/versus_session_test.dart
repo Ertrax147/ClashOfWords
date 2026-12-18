@@ -21,6 +21,7 @@ import 'package:clash_of_words/features/versus/versus_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_engine/game_engine.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../history/fake_match_history_repository.dart';
 
@@ -135,6 +136,9 @@ void main() {
   setUpAll(() async {
     catalog = await AssetCatalogRepository().loadCatalog();
   });
+
+  // El intercambio mueve las cartas en la colección y los mazos de la tablet.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<(_Tablet, _Tablet)> tablets({bool probeHost = false}) async {
     final (a, b) = LoopbackVersusTransport.pair();

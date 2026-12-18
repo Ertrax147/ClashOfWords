@@ -164,4 +164,7 @@ class _AlreadyGrantedCollection implements CollectionRepository {
 
   @override
   Future<void> addCards(List<String> cardIds, CardOrigin origin) async {}
+
+  @override
+  Future<void> removeCards(List<String> cardIds) async {}
 }

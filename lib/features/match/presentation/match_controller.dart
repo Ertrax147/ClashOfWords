@@ -1087,6 +1087,20 @@ class MatchController extends Notifier<MatchViewState?> {
           if (event.cardId != null) event.cardId!,
       },
     );
+    // Si la Creature ganadora tiene Duration y sigue en la mesa, igual se
+    // anima el golpe de vuelta a su casilla.
+    if (clashResult case ClashWin(:final winner)) {
+      final winnerPlayer = winner == ClashSide.first ? Player.one : Player.two;
+      final survivor = current.match.area(winnerPlayer).creatureInPlay;
+      if (survivor != null) {
+        final zone = Zone(winnerPlayer, ZoneKind.creature);
+        moves.insertAll(0, [
+          MatchMove(card: survivor.creature, from: zone, to: zone),
+          for (final item in survivor.items)
+            MatchMove(card: item, from: zone, to: zone),
+        ]);
+      }
+    }
     _zones = after;
     final allEvents = [...current.events, ...newEvents];
     final batch = moves.isEmpty

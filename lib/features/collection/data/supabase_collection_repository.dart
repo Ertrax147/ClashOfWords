@@ -1,8 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../deck_builder/domain/saved_deck.dart';
 import '../domain/collection.dart';
 import '../domain/collection_repository.dart';
+
+/// Invoca una Edge Function de la colección. Permite probar sin red.
+typedef CollectionFunctionInvoker =
+    Future<Object?> Function(String functionName, Map<String, dynamic> body);
 
 /// Colección conectada a la tabla `coleccion` de Supabase.
 /// Mantiene un [localFallback] para tests o cuando no hay sesión remota.
@@ -10,11 +15,14 @@ class SupabaseCollectionRepository implements CollectionRepository {
   SupabaseCollectionRepository({
     required CollectionRepository localFallback,
     SupabaseClient? client,
+    CollectionFunctionInvoker? invokeFunction,
   }) : _localFallback = localFallback,
-       _client = client;
+       _client = client,
+       _invokeFunction = invokeFunction;
 
   final CollectionRepository _localFallback;
   final SupabaseClient? _client;
+  final CollectionFunctionInvoker? _invokeFunction;
 
   SupabaseClient? get _resolvedClient {
     if (_client != null) return _client;
@@ -53,6 +61,14 @@ class SupabaseCollectionRepository implements CollectionRepository {
     }
   }
 
+  /// Entrega el mazo inicial (RF-11): lo arma el motor en la tablet y el
+  /// servidor lo valida y lo suma a la colección con `entregar-mazo-inicial`
+  /// (API-11). La colección no se escribe directo, porque RLS no lo permite.
+  ///
+  /// Si el servidor ya lo había entregado (por ejemplo, desde otra tablet),
+  /// no se suma nada en la nube. Si la función falla, el mazo queda igual en
+  /// la tablet y el menú sigue disponible: un error aquí no debe dejar al
+  /// estudiante sin poder jugar.
   @override
   Future<SavedDeck> grantStarterDeck() async {
     final deck = await _localFallback.grantStarterDeck();
@@ -60,37 +76,22 @@ class SupabaseCollectionRepository implements CollectionRepository {
     final userId = client?.auth.currentUser?.id;
     if (client == null || userId == null) return deck;
 
-    final conteo = <String, int>{};
-    for (final entry in deck.copies.entries) {
-      conteo[entry.key] = (conteo[entry.key] ?? 0) + entry.value;
-    }
-    if (deck.initialEffectId != null) {
-      final id = deck.initialEffectId!;
-      conteo[id] = (conteo[id] ?? 0) + 1;
-    }
-
-    for (final entry in conteo.entries) {
-      final existente = await client
-          .from('coleccion')
-          .select('cantidad')
-          .eq('estudiante_id', userId)
-          .eq('carta_id', entry.key)
-          .maybeSingle();
-
-      if (existente != null) {
-        final actual = (existente['cantidad'] as num?)?.toInt() ?? 0;
-        await client
-            .from('coleccion')
-            .update({'cantidad': actual + entry.value})
-            .eq('estudiante_id', userId)
-            .eq('carta_id', entry.key);
+    final body = <String, dynamic>{
+      'initial_effect_id': deck.initialEffectId,
+      'cartas': [
+        for (final entry in deck.copies.entries)
+          {'carta_id': entry.key, 'cantidad': entry.value},
+      ],
+    };
+    try {
+      final invoke = _invokeFunction;
+      if (invoke != null) {
+        await invoke('entregar-mazo-inicial', body);
       } else {
-        await client.from('coleccion').insert({
-          'estudiante_id': userId,
-          'carta_id': entry.key,
-          'cantidad': entry.value,
-        });
+        await client.functions.invoke('entregar-mazo-inicial', body: body);
       }
+    } on Object catch (error) {
+      debugPrint('entregar-mazo-inicial failed: $error');
     }
     return deck;
   }

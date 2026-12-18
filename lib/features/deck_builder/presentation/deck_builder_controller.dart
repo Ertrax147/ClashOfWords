@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../auth/auth_providers.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../domain/saved_deck.dart';
@@ -11,7 +13,10 @@ import '../domain/saved_deck.dart';
 /// válido.
 class DeckBuilderController extends Notifier<SavedDeck> {
   @override
-  SavedDeck build() => SavedDeck(id: _newId());
+  SavedDeck build() {
+    ref.watch(sessionProvider);
+    return SavedDeck(id: _newId());
+  }
 
   /// Agrega una copia de [card]. Si es un Initial Effect, pasa a ser el del
   /// mazo en vez de entrar al Deck.
@@ -59,7 +64,7 @@ class DeckBuilderController extends Notifier<SavedDeck> {
 }
 
 /// Mazo en construcción del Deck Builder.
-final deckBuilderProvider = NotifierProvider<DeckBuilderController, SavedDeck>(
+final deckBuilderProvider = NotifierProvider.autoDispose<DeckBuilderController, SavedDeck>(
   DeckBuilderController.new,
 );
 

@@ -7,11 +7,14 @@ import '../domain/saved_deck.dart';
 
 /// Guarda los mazos en la tablet con `shared_preferences`, sin conexión.
 class SharedPrefsDeckRepository implements DeckRepository {
-  /// Crea el repositorio.
-  const SharedPrefsDeckRepository();
+  /// Crea el repositorio aislado para [username].
+  const SharedPrefsDeckRepository({this.username = ''});
 
-  static const _key = 'saved_decks';
-  static const _activeKey = 'active_deck_id';
+  /// Nombre de usuario dueño de estos mazos.
+  final String username;
+
+  String get _key => username.isEmpty ? 'saved_decks' : 'saved_decks_$username';
+  String get _activeKey => username.isEmpty ? 'active_deck_id' : 'active_deck_id_$username';
 
   @override
   Future<List<SavedDeck>> loadAll() async {

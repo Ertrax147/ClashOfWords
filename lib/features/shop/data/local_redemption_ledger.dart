@@ -34,6 +34,9 @@ class LocalRedemptionLedger implements RedemptionLedger {
     final prefs = await SharedPreferences.getInstance();
     final redeemed = prefs.getStringList(_redeemedKey(username)) ?? const [];
     await prefs.setStringList(_redeemedKey(username), [...redeemed, code]);
-    await prefs.setInt(_countKey(code), (prefs.getInt(_countKey(code)) ?? 0) + 1);
+    await prefs.setInt(
+      _countKey(code),
+      (prefs.getInt(_countKey(code)) ?? 0) + 1,
+    );
   }
 }

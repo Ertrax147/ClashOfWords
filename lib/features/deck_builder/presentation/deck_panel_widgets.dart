@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/rarity_colors.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
 
@@ -57,7 +60,8 @@ class DeckProgress extends StatelessWidget {
                         AnimatedContainer(
                           duration: duration,
                           curve: AppMotion.curve,
-                          width: width * (count / DeckRules.maxCards).clamp(0, 1),
+                          width:
+                              width * (count / DeckRules.maxCards).clamp(0, 1),
                           decoration: BoxDecoration(
                             color: tint,
                             borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -331,7 +335,8 @@ class _DashedGlowBorder extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(1.5);
-    final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
     final color = Color.lerp(AppColors.lavender, AppColors.gift, progress)!;
 
     // Resplandor suave debajo de los trazos.
@@ -393,23 +398,28 @@ class DeckSectionHeader extends StatelessWidget {
   }
 }
 
-/// Fila compacta del mazo: Power de la carta, nombre, "x2" y los botones para
-/// quitar o sumar una copia.
+/// Tira fina del mazo, como en Hearthstone o Marvel Snap: círculo con el Power
+/// (o el color de la Rarity si no es una Creature), nombre sobre un recorte del
+/// arte de la carta, copias y botones para quitar o sumar una.
 class DeckRow extends StatelessWidget {
-  /// Crea la fila de [card] con [copies] copias.
+  /// Crea la tira de [card] con [copies] copias.
   const DeckRow({
     super.key,
     required this.card,
     required this.copies,
+    required this.catalog,
     required this.onAdd,
     required this.onRemove,
   });
 
-  /// Carta de la fila.
+  /// Carta de la tira.
   final GameCard card;
 
   /// Copias en el mazo.
   final int copies;
+
+  /// Catálogo, para el arte de la carta.
+  final CardCatalog catalog;
 
   /// Suma una copia.
   final VoidCallback onAdd;
@@ -421,56 +431,275 @@ class DeckRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tooMany = copies > DeckRules.maxCopies;
+    final rarity = switch (card) {
+      Creature(:final rarity) => rarity,
+      Item(:final rarity) => rarity,
+      Effect(:final rarity) => rarity,
+      InitialEffect() => null,
+    };
+    final accent = rarity == null ? AppColors.accent : rarityAccent(rarity);
     final number = switch (card) {
       Creature(:final power) => '$power',
       Item(:final powerBonus) => '+$powerBonus',
       _ => null,
     };
-    return Row(
-      children: [
-        Container(
-          width: 36,
-          height: 28,
-          alignment: Alignment.center,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Container(
+          height: 36,
           decoration: BoxDecoration(
             color: AppColors.input,
-            borderRadius: BorderRadius.circular(AppRadius.control),
+            border: Border(left: BorderSide(color: accent, width: 3)),
           ),
-          child: number == null
-              ? const Icon(Icons.bolt, size: 16, color: AppColors.lavender)
-              : Text(number, style: theme.textTheme.labelSmall),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Text(
-            card.name,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: tooMany ? AppColors.error : AppColors.textPrimary,
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Recorte del arte, oscurecido para que se lea el nombre.
+              Opacity(
+                opacity: 0.55,
+                child: Image.asset(
+                  catalog.imageOf(card),
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0, -0.5),
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xE60F0A1E), Color(0x330F0A1E)],
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  const SizedBox(width: AppSpacing.xs),
+                  Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: number == null
+                        ? const Icon(Icons.bolt, size: 14, color: Colors.white)
+                        : Text(
+                            number,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      card.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: tooMany
+                            ? AppColors.error
+                            : AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: AppMotion.of(context, AppMotion.quick),
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
+                    child: Text(
+                      'x$copies',
+                      key: ValueKey(copies),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tooMany ? AppColors.error : AppColors.orange,
+                      ),
+                    ),
+                  ),
+                  _StripButton(
+                    tooltip: 'Remove one ${card.name}',
+                    icon: Icons.remove,
+                    onPressed: onRemove,
+                  ),
+                  _StripButton(
+                    tooltip: 'Add one ${card.name}',
+                    icon: Icons.add,
+                    onPressed: onAdd,
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        AnimatedSwitcher(
-          duration: AppMotion.of(context, AppMotion.quick),
-          transitionBuilder: (child, animation) =>
-              ScaleTransition(scale: animation, child: child),
-          child: Text(
-            'x$copies',
-            key: ValueKey(copies),
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: tooMany ? AppColors.error : AppColors.orange,
-            ),
+      ),
+    );
+  }
+}
+
+class _StripButton extends StatelessWidget {
+  const _StripButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon, size: 18),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// Número de la curva de Power, con alto fijo: si la letra es más grande
+/// (por ejemplo, con el texto agrandado en el sistema), se achica para no
+/// salirse de la curva.
+class _CurveLabel extends StatelessWidget {
+  const _CurveLabel(this.text, {this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 14,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, style: style),
+      ),
+    );
+  }
+}
+
+/// Forma del mazo: la curva de Power de sus Creatures (cuántas hay de cada
+/// Power) y cómo se reparten sus cartas por Rarity. Las barras crecen con una
+/// animación corta al cambiar el mazo.
+class DeckCurve extends StatelessWidget {
+  /// Crea la curva con las copias por Power de las Creatures y las copias por
+  /// Rarity de todo el mazo.
+  const DeckCurve({super.key, required this.powers, required this.rarities});
+
+  /// Copias de Creatures por cada valor de Power.
+  final Map<int, int> powers;
+
+  /// Copias del mazo por Rarity.
+  final Map<Rarity, int> rarities;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final keys = powers.keys.toList()..sort();
+    final top = powers.values.fold(1, max);
+    final total = rarities.values.fold(0, (a, b) => a + b);
+    final duration = AppMotion.of(context, AppMotion.standard);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Power curve',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: AppColors.lavender,
           ),
         ),
-        IconButton(
-          tooltip: 'Remove one ${card.name}',
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: onRemove,
+        const SizedBox(height: AppSpacing.xs),
+        SizedBox(
+          height: 58,
+          child: keys.isEmpty
+              ? Center(
+                  child: Text(
+                    'Add Creatures to see it',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.lavender,
+                    ),
+                  ),
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final power in keys)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              _CurveLabel(
+                                '${powers[power]}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.orange,
+                                ),
+                              ),
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: AppMotion.curve,
+                                // Cabe justo entre las dos etiquetas: 58 de
+                                // alto menos 2 × 14.
+                                height: 6 + 24 * (powers[power]! / top),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(3),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      AppColors.primaryStart,
+                                      AppColors.primaryEnd,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              _CurveLabel(
+                                '$power',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.lavender,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
         ),
-        IconButton(
-          tooltip: 'Add one ${card.name}',
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: onAdd,
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Rarity mix',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: AppColors.lavender,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: SizedBox(
+            height: 8,
+            child: total == 0
+                ? const ColoredBox(color: AppColors.input)
+                : Row(
+                    children: [
+                      for (final rarity in Rarity.values)
+                        if ((rarities[rarity] ?? 0) > 0)
+                          Expanded(
+                            flex: rarities[rarity]!,
+                            child: ColoredBox(color: rarityAccent(rarity)),
+                          ),
+                    ],
+                  ),
+          ),
         ),
       ],
     );

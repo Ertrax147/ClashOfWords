@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connectivity/connectivity_service.dart';
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../../core/widgets/card_back.dart';
@@ -173,67 +174,94 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         ref.watch(shopRepositoryProvider).value?.packPrice ?? defaultPackPrice;
     final opening = _opening;
     final theme = Theme.of(context);
-
-    return ShopDialogFrame(
-      icon: Icons.shopping_bag,
-      iconColor: AppColors.orange,
-      title: 'Vocabulary Card Shop',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const BalanceRow(),
-          const SizedBox(height: AppSpacing.xl),
-          if (opening == null) ...[
-            const _PackImage(),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Vocabulary Booster Pack',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Expands your collection with 3 randomly selected words from '
-              'the active catalog',
+    final phone = context.isPhone;
+    final details = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Vocabulary Booster Pack',
+          textAlign: TextAlign.center,
+          style: phone
+              ? theme.textTheme.titleMedium
+              : theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Expands your collection with 3 randomly selected words from '
+          'the active catalog',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: AppColors.lavender,
+          ),
+        ),
+        SizedBox(height: phone ? AppSpacing.md : AppSpacing.xl),
+        GradientButton(
+          onPressed: _busy ? null : _buy,
+          child: Text('Buy Pack for $price Coins'),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.lavender,
+                color: AppColors.error,
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            GradientButton(
-              onPressed: _busy ? null : _buy,
-              child: Text('Buy Pack for $price Coins'),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.error,
-                  ),
-                ),
-              ),
-            ],
-            if (showConnectivitySwitch)
-              SwitchListTile(
-                title: const Text('Simulate no connection (debug)'),
-                value: ref.watch(simulatedOfflineProvider),
-                onChanged: ref.read(simulatedOfflineProvider.notifier).set,
-              ),
-          ] else
-            PackOpeningView(
+          ),
+        ],
+      ],
+    );
+
+    return PackTakeover(
+      open: opening != null,
+      takeover: opening == null
+          ? const SizedBox.shrink()
+          : PackOpeningView(
               key: ValueKey('pack-$_packNumber'),
               cardIds: opening,
               error: _error,
               onBuyAnother: _busy ? null : _buy,
               onDone: () => Navigator.of(context).pop(),
             ),
-        ],
+      child: ShopDialogFrame(
+        icon: Icons.shopping_bag,
+        iconColor: AppColors.orange,
+        title: 'Vocabulary Card Shop',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const BalanceRow(),
+            SizedBox(height: phone ? AppSpacing.md : AppSpacing.xl),
+            if (opening == null) ...[
+              // En un celular el sobre va al lado del texto y del botón, así
+              // "Buy Pack" se ve sin hacer scroll.
+              if (phone)
+                Row(
+                  children: [
+                    const _PackImage(height: 110),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: details),
+                  ],
+                )
+              else ...[
+                const _PackImage(),
+                const SizedBox(height: AppSpacing.lg),
+                details,
+              ],
+              if (showConnectivitySwitch)
+                SwitchListTile(
+                  title: const Text('Simulate no connection (debug)'),
+                  value: ref.watch(simulatedOfflineProvider),
+                  onChanged: ref.read(simulatedOfflineProvider.notifier).set,
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -242,10 +270,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 /// Imagen del sobre: tres reversos de carta abanicados, porque trae 3
 /// cartas.
 class _PackImage extends StatelessWidget {
-  const _PackImage();
+  const _PackImage({this.height = 190});
+
+  /// Alto de cada reverso.
+  final double height;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(child: CardBackStack(height: 190));
+    return Center(child: CardBackStack(height: height));
   }
 }

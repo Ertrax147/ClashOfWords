@@ -47,6 +47,30 @@ void main() {
     }
   }
 
+  /// Abre el sobre sellado deslizando por la tira y espera a que las cartas lleguen a su lugar.
+  Future<void> tearOpen(WidgetTester tester) async {
+    final pack = find.byKey(const ValueKey('pack-sealed'));
+    if (pack.evaluate().isEmpty) return;
+    // Se corta deslizando el dedo por la tira.
+    await tester.drag(pack, const Offset(700, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 3000));
+  }
+
+  /// Manda al costado la carta de arriba, ya revelada (espera la pausa de
+  /// las raras). La pausa se mide con el reloj real (`DateTime.now`), que
+  /// `pump` no adelanta: por eso se espera tiempo real.
+  Future<void> flick(WidgetTester tester, int index) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1950)),
+    );
+    await tester.pump(const Duration(milliseconds: 1800));
+    await tester.tap(find.byKey(ValueKey('pack-card-$index')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+  }
+
   group('PackOpeningView', () {
     Future<void> pumpOpening(
       WidgetTester tester, {
@@ -65,37 +89,31 @@ void main() {
           overrides: [catalogProvider.overrideWith((ref) => catalog)],
           child: MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: PackOpeningView(
-                  cardIds: ids,
-                  onBuyAnother: onBuyAnother,
-                  onDone: onDone ?? () {},
-                ),
+              body: PackOpeningView(
+                cardIds: ids,
+                onBuyAnother: onBuyAnother,
+                onDone: onDone ?? () {},
               ),
             ),
           ),
         ),
       );
-      await pumpUntil(tester, find.byKey(const ValueKey('pack-card-0')));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
     }
 
-    Future<void> flip(WidgetTester tester, int index) async {
-      await tester.tap(find.byKey(ValueKey('pack-card-$index')));
-      // El primer frame arranca la animación; el segundo la termina.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-    }
-
-    testWidgets('starts face down and flips on tap (CU-11)', (tester) async {
+    testWidgets('shows the top card face up and swipes it away (CU-11)', (
+      tester,
+    ) async {
       await pumpOpening(tester);
+      await tearOpen(tester);
 
-      expect(find.byType(CardBackImage), findsNWidgets(3));
-      expect(find.byType(CardView), findsNothing);
+      // La de arriba y dos más oscuras detrás, todas de frente.
+      expect(find.byType(CardView), findsNWidgets(3));
+      expect(find.byType(CardBackImage), findsNothing);
 
-      await flip(tester, 0);
+      await flick(tester, 0);
 
-      expect(find.byType(CardBackImage), findsNWidgets(2));
-      expect(find.byType(CardView), findsOneWidget);
+      expect(find.byType(CardView), findsNWidgets(2));
     });
 
     testWidgets('shows the result and buttons once all are flipped', (
@@ -111,8 +129,9 @@ void main() {
       expect(find.text('Buy Another Pack'), findsNothing);
       expect(find.textContaining('PACK OPENED'), findsNothing);
 
+      await tearOpen(tester);
       for (var i = 0; i < 3; i++) {
-        await flip(tester, i);
+        await flick(tester, i);
       }
 
       expect(find.textContaining('PACK OPENED SUCCESSFULLY!'), findsOneWidget);
@@ -162,10 +181,9 @@ void main() {
     }
 
     Future<void> flipAll(WidgetTester tester) async {
+      await tearOpen(tester);
       for (var i = 0; i < 3; i++) {
-        await tester.tap(find.byKey(ValueKey('pack-card-$i')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 600));
+        await flick(tester, i);
       }
     }
 
@@ -187,7 +205,7 @@ void main() {
       await pumpDialog(tester, const ShopScreen());
 
       await tester.tap(find.text('Buy Pack for 50 Coins'));
-      await pumpUntil(tester, find.text('Tap a card to flip it'));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
       expect(find.text('50 Coins'), findsOneWidget);
       expect(find.textContaining('PACK OPENED'), findsNothing);
 
@@ -197,7 +215,7 @@ void main() {
       await tester.tap(find.text('Buy Another Pack'));
       await pumpUntil(tester, find.text('0 Coins'));
       expect(find.text('0 Coins'), findsOneWidget);
-      expect(find.text('Tap a card to flip it'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pack-sealed')), findsOneWidget);
 
       await flipAll(tester);
       await tester.tap(find.text('Buy Another Pack'));
@@ -241,9 +259,9 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'PACK1');
       await tester.tap(find.text('Claim Reward'));
-      await pumpUntil(tester, find.text('Tap a card to flip it'));
+      await pumpUntil(tester, find.byKey(const ValueKey('pack-sealed')));
 
-      expect(find.text('Tap a card to flip it'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pack-sealed')), findsOneWidget);
       expect(find.text('Buy Another Pack'), findsNothing);
     });
 

@@ -5,8 +5,10 @@ import '../../../core/theme/app_dimens.dart';
 import '../../shop/presentation/shop_dialog_frame.dart';
 
 /// Abre la ventana "Game Rules".
-Future<void> showGameRulesDialog(BuildContext context) =>
-    showAppDialog<void>(context: context, builder: (_) => const GameRulesDialog());
+Future<void> showGameRulesDialog(BuildContext context) => showAppDialog<void>(
+  context: context,
+  builder: (_) => const GameRulesDialog(),
+);
 
 /// Las cuatro reglas del juego, en tarjetas numeradas.
 ///

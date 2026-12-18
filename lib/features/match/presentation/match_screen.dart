@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../core/layout/screen_size.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimens.dart';
 import '../../catalog/domain/card_catalog.dart';
@@ -59,8 +60,15 @@ class MatchScreen extends ConsumerWidget {
               child: SafeArea(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final cardHeight = _cardHeightFor(constraints);
-                    final panelWidth = _panelWidthFor(constraints, cardHeight);
+                    // En un celular el panel derecho es más angosto, para
+                    // dejarle más espacio a la mesa.
+                    final phone = context.isPhone;
+                    final cardHeight = _cardHeightFor(constraints, phone);
+                    final panelWidth = _panelWidthFor(
+                      constraints,
+                      cardHeight,
+                      phone,
+                    );
                     return Row(
                       children: [
                         _TrophyColumn(view: view, cardHeight: cardHeight * 0.7),
@@ -146,13 +154,20 @@ class MatchScreen extends ConsumerWidget {
   /// a lo ancho, para que la mano se vea más grande.
   static const _maxSidePanelWidth = 480.0;
 
+  /// Ancho mínimo y máximo del panel derecho en un celular.
+  static const _phoneSidePanelWidth = 230.0;
+  static const _phoneMaxSidePanelWidth = 270.0;
+
   /// Altura de las cartas de la mesa: la mayor que cabe a lo alto (4 filas)
   /// y a lo ancho (Trophy Stacks, 3 columnas de cartas y los valores de la
   /// Creature).
-  static double _cardHeightFor(BoxConstraints constraints) {
+  static double _cardHeightFor(BoxConstraints constraints, bool phone) {
     final byHeight = (constraints.maxHeight - _middleStrip - 5 * _gap) / 4;
     final byWidth =
-        (constraints.maxWidth - _sidePanelWidth - _boardFixedWidth) / 3.2;
+        (constraints.maxWidth -
+            (phone ? _phoneSidePanelWidth : _sidePanelWidth) -
+            _boardFixedWidth) /
+        3.2;
     return [byHeight, byWidth].reduce((a, b) => a < b ? a : b).clamp(60, 240);
   }
 
@@ -162,9 +177,15 @@ class MatchScreen extends ConsumerWidget {
 
   /// Ancho del panel derecho: el mínimo, más lo que le sobra a la mesa con
   /// cartas de altura [cardHeight], hasta [_maxSidePanelWidth].
-  static double _panelWidthFor(BoxConstraints constraints, double cardHeight) {
+  static double _panelWidthFor(
+    BoxConstraints constraints,
+    double cardHeight,
+    bool phone,
+  ) {
     final spare = constraints.maxWidth - 3.2 * cardHeight - _boardFixedWidth;
-    return spare.clamp(_sidePanelWidth, _maxSidePanelWidth);
+    return phone
+        ? spare.clamp(_phoneSidePanelWidth, _phoneMaxSidePanelWidth)
+        : spare.clamp(_sidePanelWidth, _maxSidePanelWidth);
   }
 }
 
@@ -179,10 +200,6 @@ List<MatchCard> _shown(MatchViewState view, List<MatchCard> cards) {
             if (!hidden.contains(card.id)) card,
         ];
 }
-
-/// Alto de pantalla por debajo del cual el panel lateral se muestra
-/// compacto: los teléfonos en horizontal miden menos de 450 px de alto.
-const _compactHeight = 600.0;
 
 const _textColor = Colors.white;
 const _mutedColor = Colors.white70;
@@ -203,8 +220,11 @@ class _TrophyColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = context.isPhone;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: phone
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -212,7 +232,10 @@ class _TrophyColumn extends StatelessWidget {
             zone: Zone(view.rivalPlayer, ZoneKind.trophy),
             child: TrophyFan(
               title: "Opponent's\nTrophy Stack",
-              cards: _shown(view, view.match.area(view.rivalPlayer).trophyStack),
+              cards: _shown(
+                view,
+                view.match.area(view.rivalPlayer).trophyStack,
+              ),
               catalog: view.catalog,
               cardHeight: cardHeight,
               color: systemColor,
@@ -222,7 +245,10 @@ class _TrophyColumn extends StatelessWidget {
             zone: Zone(view.localPlayer, ZoneKind.trophy),
             child: TrophyFan(
               title: 'Trophy Stack',
-              cards: _shown(view, view.match.area(view.localPlayer).trophyStack),
+              cards: _shown(
+                view,
+                view.match.area(view.localPlayer).trophyStack,
+              ),
               catalog: view.catalog,
               cardHeight: cardHeight,
               titleOnTop: true,
@@ -531,7 +557,10 @@ class _CreatureSlot extends StatelessWidget {
                             card: inPlay.creature.card,
                             catalog: view.catalog,
                             height: height,
-                            borderColor: playerColor(player, local: view.localPlayer),
+                            borderColor: playerColor(
+                              player,
+                              local: view.localPlayer,
+                            ),
                           ),
                         ),
                       ],
@@ -681,6 +710,10 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
   /// Si el registro completo está abierto.
   bool _logOpen = false;
 
+  /// Si se ve la mano del rival. En un celular empieza plegada, para dejarle
+  /// el espacio a la mano propia; en tablet y PC siempre se ve.
+  bool _opponentOpen = false;
+
   MatchViewState get view => widget.view;
 
   @override
@@ -691,7 +724,7 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     final cardHeight = widget.cardHeight;
     // En un teléfono (pantalla baja) todo se achica para que la mano y el
     // registro tengan espacio.
-    final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+    final compact = context.isCompactHeight;
 
     final rival = view.rivalName ?? 'Your opponent';
     final localReady = view.ready.contains(view.localPlayer);
@@ -771,7 +804,10 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _opponentHand(height: cardHeight * (compact ? 0.4 : 0.55)),
+          _opponentHand(
+            height: cardHeight * (compact ? 0.4 : 0.55),
+            collapsible: context.isPhone,
+          ),
           SizedBox(height: compact ? 4 : 8),
           // En pantallas bajas el botón ya dice qué hacer; solo se deja el texto
           // del final de la partida.
@@ -871,22 +907,55 @@ class _SidePanelState extends ConsumerState<_SidePanel> {
     ...view.pendingInHand(player),
   ];
 
-  /// Hand del rival, chica y sin interacción.
-  Widget _opponentHand({required double height}) {
+  /// Hand del rival, chica y sin interacción. Con [collapsible], un toque en
+  /// el título la pliega o la despliega.
+  Widget _opponentHand({required double height, bool collapsible = false}) {
     final hand = _handOf(view.rivalPlayer);
+    final open = !collapsible || _opponentOpen;
+    final fan = ZoneMarker(
+      zone: Zone(view.rivalPlayer, ZoneKind.hand),
+      child: HandFan(cards: hand, catalog: view.catalog, cardHeight: height),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _handTitle("Opponent's hand", view.rivalPlayer, hand.length),
-        const SizedBox(height: 4),
-        ZoneMarker(
-          zone: Zone(view.rivalPlayer, ZoneKind.hand),
-          child: HandFan(
-            cards: hand,
-            catalog: view.catalog,
-            cardHeight: height,
-          ),
-        ),
+        if (collapsible)
+          Semantics(
+            button: true,
+            expanded: open,
+            child: InkWell(
+              onTap: () => setState(() => _opponentOpen = !_opponentOpen),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 32),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _handTitle(
+                        "Opponent's hand",
+                        view.rivalPlayer,
+                        hand.length,
+                      ),
+                    ),
+                    Icon(
+                      open ? Icons.expand_less : Icons.expand_more,
+                      color: playerColor(
+                        view.rivalPlayer,
+                        local: view.localPlayer,
+                      ),
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          _handTitle("Opponent's hand", view.rivalPlayer, hand.length),
+        if (open) ...[const SizedBox(height: 4), fan],
+        // Plegada, la zona sigue en el árbol (sin ocupar espacio) para que
+        // las cartas que viajan a la mano del rival tengan a dónde llegar.
+        if (!open) Offstage(child: fan),
       ],
     );
   }

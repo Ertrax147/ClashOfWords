@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:game_engine/game_engine.dart';
 
+import '../../../../core/layout/screen_size.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import 'card_view.dart';
 
@@ -187,8 +188,19 @@ class TrophyFan extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
+          // Se achica para caber en el recuadro, que en un celular es chico.
           if (shown.isEmpty)
-            const Text('No trophies', style: TextStyle(color: Colors.white38)),
+            const Padding(
+              padding: EdgeInsets.all(4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'No trophies',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white38),
+                ),
+              ),
+            ),
           for (var i = 0; i < shown.length; i++)
             Transform.rotate(
               angle: (i - (shown.length - 1) / 2) * 0.18,
@@ -216,7 +228,8 @@ class TrophyFan extends StatelessWidget {
       style: TextStyle(
         color: color ?? Colors.white,
         fontWeight: FontWeight.bold,
-        fontSize: 18,
+        // En un celular es más chico, para no ensanchar la columna.
+        fontSize: context.isPhone ? 12 : 18,
         shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
       ),
     );

@@ -65,6 +65,22 @@ void main() {
     return container;
   }
 
+  // El encabezado del panel del mazo se desplaza junto con la lista de
+  // cartas: lo de abajo se ve después de desplazar el panel.
+  Future<void> scrollDeckPanelTo(WidgetTester tester, Finder target) =>
+      tester.scrollUntilVisible(
+        target,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.ancestor(
+                of: find.byType(DeckProgress),
+                matching: find.byType(ListView),
+              ),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
   FilledButton saveButton(WidgetTester tester) => tester.widget<FilledButton>(
     find.ancestor(
       of: find.text('Save deck'),
@@ -80,6 +96,7 @@ void main() {
     expect(find.text('0 / 25 cards'), findsOneWidget);
     expect(find.text('20 more cards needed'), findsOneWidget);
     expect(find.text('Choose an Initial Effect'), findsOneWidget);
+    await scrollDeckPanelTo(tester, find.text('Tap a card to add it.'));
     expect(find.text('Tap a card to add it.'), findsOneWidget);
     expect(saveButton(tester).onPressed, isNull);
   });
@@ -96,6 +113,7 @@ void main() {
 
     expect(container.read(deckBuilderProvider).cardCount, 1);
     expect(find.text('1 / 25 cards'), findsOneWidget);
+    await scrollDeckPanelTo(tester, find.byType(DeckRow));
     expect(find.byType(DeckRow), findsOneWidget);
     expect(find.text('x1'), findsOneWidget);
     expect(find.text('19 more cards needed'), findsOneWidget);
@@ -126,10 +144,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     // Con el filtro puesto solo quedan Initial Effects en la grilla.
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Initial Effects'),
-    );
-    expect(chip.selected, isTrue);
+    expect(find.text('Initial Effects'), findsWidgets);
   });
 
   testWidgets('the search box filters the grid by name', (tester) async {

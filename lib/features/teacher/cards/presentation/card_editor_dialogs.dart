@@ -9,7 +9,7 @@ import '../../../catalog/catalog_providers.dart';
 import '../../../catalog/data/models/card_model.dart';
 import '../../../catalog/domain/card_catalog.dart';
 import '../../../catalog/domain/catalog_admin_repository.dart';
-import '../../presentation/widgets/teacher_widgets.dart';
+import '../../../../core/widgets/game_widgets.dart';
 import '../domain/card_draft.dart';
 
 /// Edita una carta del catálogo: nombre, descripción, traducción, imagen,

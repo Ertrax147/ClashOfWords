@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'touch_hover.dart';
 
 /// Variante de color de un [GradientButton].
 enum GradientButtonStyle {
@@ -99,22 +100,26 @@ class _GradientButtonState extends State<GradientButton> {
             width: 3,
           ),
         ),
-        child: FilledButton(
-          onPressed: widget.onPressed,
-          onHover: (value) => setState(() => _hovered = value),
-          onFocusChange: (value) => setState(() => _focused = value),
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            disabledBackgroundColor: Colors.transparent,
-            foregroundColor: style.foreground,
-            disabledForegroundColor: style.foreground,
-            shadowColor: Colors.transparent,
-            minimumSize: Size(widget.expand ? double.infinity : 120, 56),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-            shape: const StadiumBorder(),
+        // Con el dedo se levanta mientras se toca, como con el mouse.
+        child: TouchHover(
+          onActive: (value) => setState(() => _hovered = value),
+          child: FilledButton(
+            onPressed: widget.onPressed,
+            onHover: (value) => setState(() => _hovered = value),
+            onFocusChange: (value) => setState(() => _focused = value),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              disabledBackgroundColor: Colors.transparent,
+              foregroundColor: style.foreground,
+              disabledForegroundColor: style.foreground,
+              shadowColor: Colors.transparent,
+              minimumSize: Size(widget.expand ? double.infinity : 120, 56),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+              shape: const StadiumBorder(),
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     );

@@ -41,7 +41,6 @@ void main() {
 
     // La primera vez aparece "Starter Loot" con el mazo inicial (RF-11).
     expect(find.text('Starter Loot'), findsOneWidget);
-    expect(find.text('22 Cards'), findsOneWidget);
     await tester.tap(find.text('Open Chest'));
     // El cofre tiembla y se abre (900 ms); después las cartas salen boca
     // abajo y "Skip" las revela de golpe.

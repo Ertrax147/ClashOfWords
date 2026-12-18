@@ -85,6 +85,11 @@ class _ProbeTransport implements VersusTransport {
   /// Cuántas veces se llamó a [startSearching].
   int searchCount = 0;
 
+  /// Si se fija, [disconnect] se queda esperando a que se complete antes de
+  /// cortar: deja descartar la sesión justo en medio de una operación
+  /// asíncrona que luego vuelve a leer el estado (R1/R4).
+  Completer<void>? disconnectGate;
+
   @override
   Stream<TransportEvent> get events => _events.stream;
 
@@ -113,7 +118,10 @@ class _ProbeTransport implements VersusTransport {
       _inner.send(peerId, message);
 
   @override
-  Future<void> disconnect() => _inner.disconnect();
+  Future<void> disconnect() async {
+    if (disconnectGate != null) await disconnectGate!.future;
+    return _inner.disconnect();
+  }
 
   /// Inyecta [event] como si lo hubiera emitido la conexión.
   void inject(TransportEvent event) => _events.add(event);
@@ -490,5 +498,32 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     expect(host.probe!.searchCount, searchesWhilePaused);
+  });
+
+  testWidgets('pausing does not read the state of a session disposed during '
+      'the disconnect (R1/R4)', (tester) async {
+    final (host, client) = await tablets(probeHost: true);
+    await start(tester, host, client);
+
+    // El `disconnect` de la pausa se queda retenido para poder descartar la
+    // sesión justo en medio de `_pause()`.
+    final gate = Completer<void>();
+    host.probe!.disconnectGate = gate;
+
+    // Se corta la conexión: `_pause()` arranca y se suspende en el `await`.
+    host.transport.dropConnection();
+    await flush(tester);
+    expect(host.session.stage, VersusStage.paused);
+
+    // La sesión se descarta mientras `_pause()` sigue esperando el gate.
+    host.container.dispose();
+
+    // Al soltar el gate, `_pause()` no debe leer el estado ya descartado
+    // (sin la guarda de dispose lanzaría Ref._throwIfInvalidUsage).
+    gate.complete();
+    await flush(tester);
+
+    client.container.dispose();
+    await flush(tester);
   });
 }

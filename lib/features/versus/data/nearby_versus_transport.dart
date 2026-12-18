@@ -39,29 +39,51 @@ class NearbyVersusTransport implements VersusTransport {
 
   @override
   Future<bool> ensurePermissions() async {
-    final permissions = {
-      'Location': Permission.location,
+    // Permisos Bluetooth: Nearby los necesita para buscar y conectar desde
+    // Android 12 (API 31). Si falta alguno, el lobby no busca y avisa
+    // (fail-closed).
+    final required = {
       'Bluetooth scan': Permission.bluetoothScan,
       'Bluetooth advertise': Permission.bluetoothAdvertise,
       'Bluetooth connect': Permission.bluetoothConnect,
-      'Nearby Wi-Fi devices': Permission.nearbyWifiDevices,
     };
-    final statuses = await permissions.values.toList().request();
+    final statuses = await required.values.toList().request();
     var ok = true;
-    for (final entry in permissions.entries) {
+    for (final entry in required.entries) {
       final status = statuses[entry.value];
       _log('Permission ${entry.key}: ${status?.name ?? 'unknown'}');
-      // En versiones de Android que no tienen un permiso, este se informa
-      // como concedido; solo cuenta un rechazo real.
+      // Un permiso que el manifiesto no declara para el nivel de API de esta
+      // tablet (o que no tiene grupo) se informa como DENIED, **no** como
+      // concedido; por eso el fail-closed solo cubre los permisos que el
+      // manifiesto sí declara sin límite de versión.
       if (status == null || status.isDenied || status.isPermanentlyDenied) {
         ok = false;
       }
     }
-    // Hasta Android 11, buscar tablets necesita la ubicación encendida. En
-    // versiones nuevas no siempre: solo se avisa.
-    final location = await Permission.location.serviceStatus;
-    _log('Location service: ${location.name}');
-    if (location == ServiceStatus.disabled) {
+    // El permiso de Wi-Fi cercano solo existe desde Android 13 (API 33): en
+    // Android 12 y anteriores permission_handler_android lo informa como
+    // DENIED aunque Nearby no lo necesite, así que dejarlo en el fail-closed
+    // pondría el lobby `unavailable` en todo Android < 13 (SEC-T016-01). Se
+    // pide como *mejor esfuerzo*: en Android 13+ si el estudiante lo rechaza,
+    // Nearby falla al buscar y `_search()` deja el lobby `unavailable`
+    // (fail-closed por el resultado de la búsqueda).
+    final wifi = await Permission.nearbyWifiDevices.request();
+    _log('Permission Nearby Wi-Fi devices: ${wifi.name}');
+    // La ubicación solo la necesitan las tablets con Android 11 (API 30) o
+    // anterior; desde Android 12 Nearby usa los permisos de Bluetooth cercano.
+    // El manifiesto la acota a Android 12L (`maxSdkVersion=32`, SEC-T013-01),
+    // así que en Android 13+ ya no se declara y este pedido no muestra
+    // diálogo ni afecta al resultado. Se pide como *mejor esfuerzo* para dar
+    // la opción donde sí hace falta, pero **no** entra en el fail-closed: si
+    // en Android 11 o anterior se rechazara, Nearby falla al buscar y el lobby
+    // lo avisa igualmente (`_search`). Determinarla por nivel de API exigiría
+    // una dependencia nueva (device_info_plus) o código nativo, fuera del
+    // alcance de T-016.
+    final location = await Permission.location.request();
+    _log('Permission Location: ${location.name}');
+    final locationService = await Permission.location.serviceStatus;
+    _log('Location service: ${locationService.name}');
+    if (locationService == ServiceStatus.disabled) {
       _log(
         'Location is off: on Android 11 or older this tablet cannot look '
         'for others until it is turned on.',

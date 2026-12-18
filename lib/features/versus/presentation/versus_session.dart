@@ -54,6 +54,11 @@ class VersusSession extends Notifier<VersusState> {
   /// para poder cancelarlo al salir o cortar la conexión.
   Timer? _retryTimer;
 
+  /// Si la sesión ya se descartó (autoDispose). Evita leer o fijar [state]
+  /// después de un `await` cuando el provider se descartó a mitad de una
+  /// operación (R1/R4: evita `Ref._throwIfInvalidUsage`).
+  bool _disposed = false;
+
   /// Cuándo llegó el último mensaje del rival.
   DateTime _lastHeard = DateTime.now();
 
@@ -82,6 +87,9 @@ class VersusSession extends Notifier<VersusState> {
 
   @override
   VersusState build() {
+    // Un provider autoDispose puede reconstruirse: se reinicia el flag antes
+    // de nada para no arrancar como descartado (MEDIUM-03).
+    _disposed = false;
     _transport = ref.watch(versusTransportProvider);
     ref.onDispose(_close);
     return const VersusState();
@@ -104,19 +112,38 @@ class VersusSession extends Notifier<VersusState> {
     };
     _log('Opening 1 vs 1 as "$_username"');
     _catalog = await ref.read(catalogProvider.future);
+    // Si la sesión se descartó durante la carga del catálogo, no se toca
+    // [state] (R4).
+    if (_disposed) return;
     _subscription ??= _transport.events.listen(_onEvent);
-    if (!await _transport.ensurePermissions()) {
+    // Un fallo al pedir los permisos (por ejemplo, un `PlatformException`) no
+    // debe salir de `open()`: el lobby queda `unavailable` con aviso
+    // (SEC-T016-03, fail-closed).
+    final bool granted;
+    try {
+      granted = await _transport.ensurePermissions();
+    } on Object catch (error) {
+      if (_disposed) return;
+      _log('Could not ask for permissions: $error');
+      state = _permissionsUnavailable;
+      return;
+    }
+    if (!granted) {
+      if (_disposed) return;
       _log('Some permissions were denied: not searching.');
-      state = const VersusState(
-        stage: VersusStage.unavailable,
-        message:
-            'Clash of Words needs the Nearby devices and Location '
-            'permissions to find other tablets.',
-      );
+      state = _permissionsUnavailable;
       return;
     }
     await _search();
   }
+
+  /// Aviso del lobby cuando falta un permiso para buscar tablets (fail-closed).
+  static const _permissionsUnavailable = VersusState(
+    stage: VersusStage.unavailable,
+    message:
+        'Clash of Words needs the Bluetooth and Nearby devices permissions '
+        'to find other tablets.',
+  );
 
   /// Vuelve a buscar tablets cercanas (CU-04, 1a y 4a).
   Future<void> searchAgain() async {
@@ -131,6 +158,7 @@ class VersusSession extends Notifier<VersusState> {
     try {
       status = await _transport.startSearching(PeerName(_username).toString());
     } on Object catch (error) {
+      if (_disposed) return;
       _log('Search failed: $error');
       state = const VersusState(
         stage: VersusStage.unavailable,
@@ -138,6 +166,8 @@ class VersusSession extends Notifier<VersusState> {
       );
       return;
     }
+    // Si la sesión se descartó durante la búsqueda, no se toca [state] (R4).
+    if (_disposed) return;
     if (state.stage != VersusStage.searching) return;
     // Si solo una mitad funciona, el lobby sigue: con anunciarse basta para
     // que otra tablet desafíe a esta, y con buscar, para desafiar.
@@ -496,8 +526,8 @@ class VersusSession extends Notifier<VersusState> {
       _retryTimer = Timer(const Duration(seconds: 2), () {
         // Si la pausa ya terminó (se cortó la conexión o el estudiante salió)
         // no se vuelve a buscar.
-        if (state.stage != VersusStage.paused) return;
-        unawaited(_transport.startSearching(PeerName(_username).toString()));
+        if (_disposed || state.stage != VersusStage.paused) return;
+        unawaited(_searchForReconnection());
       });
       return;
     }
@@ -519,6 +549,16 @@ class VersusSession extends Notifier<VersusState> {
             : 'Could not connect to $name. Try again.',
       ),
     );
+  }
+
+  /// Vuelve a buscar al rival tras fallar la reconexión (RF-18). Un error no
+  /// detiene el reintento ni la cuenta regresiva (R3).
+  Future<void> _searchForReconnection() async {
+    try {
+      await _transport.startSearching(PeerName(_username).toString());
+    } on Object catch (error) {
+      _log('Reconnection search failed: $error');
+    }
   }
 
   void _onDisconnected(String peerId) {
@@ -626,6 +666,8 @@ class VersusSession extends Notifier<VersusState> {
   /// una busca a la otra durante [reconnectWindow]. El host vuelve a
   /// desafiar al cliente, que se anuncia con la marca de la partida.
   Future<void> _pause() async {
+    // Si la sesión ya se descartó, no se toca [state] (R1).
+    if (_disposed) return;
     final stage = state.stage;
     if (stage != VersusStage.playing && stage != VersusStage.trade) return;
     if (state.trade?.done ?? false) {
@@ -659,7 +701,8 @@ class VersusSession extends Notifier<VersusState> {
     // La conexión vieja puede seguir abierta sin responder: se corta y se
     // vuelve a buscar.
     await _transport.disconnect();
-    if (state.stage != VersusStage.paused) return;
+    // Si la sesión se descartó durante el `await`, no se lee [state] (R1).
+    if (_disposed || state.stage != VersusStage.paused) return;
     final name = _isHost
         ? PeerName(_username)
         : PeerName(_username, _matchTag);
@@ -808,6 +851,7 @@ class VersusSession extends Notifier<VersusState> {
   /// El estudiante sale del 1 vs 1. Si hay una partida, se cancela sin
   /// intercambio ni registro.
   Future<void> leave() async {
+    _challengeTimer?.cancel();
     _heartbeat?.cancel();
     _pauseTimer?.cancel();
     _retryTimer?.cancel();
@@ -850,6 +894,9 @@ class VersusSession extends Notifier<VersusState> {
   }
 
   void _close() {
+    // Se descarta la sesión (autoDispose): a partir de aquí ninguna guarda
+    // asíncrona debe leer ni fijar [state] (R1/R4).
+    _disposed = true;
     _challengeTimer?.cancel();
     _heartbeat?.cancel();
     _pauseTimer?.cancel();

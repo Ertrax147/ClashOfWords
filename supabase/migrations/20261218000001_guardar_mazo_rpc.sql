@@ -49,7 +49,9 @@ BEGIN
     false,
     now()
   )
-  ON CONFLICT (id) DO UPDATE SET
+  -- Se nombra la constraint porque `ON CONFLICT (id)` choca con la columna
+  -- `id` de RETURNS TABLE ("column reference id is ambiguous").
+  ON CONFLICT ON CONSTRAINT mazo_pkey DO UPDATE SET
     nombre = EXCLUDED.nombre,
     initial_effect_id = EXCLUDED.initial_effect_id,
     actualizado_en = now();

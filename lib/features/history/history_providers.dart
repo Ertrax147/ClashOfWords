@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/supabase/supabase_config.dart';
 import '../auth/auth_providers.dart';
 import '../auth/domain/app_user.dart';
 import 'data/local_card_acquisition_repository.dart';
 import 'data/local_match_history_repository.dart';
+import 'data/supabase_match_history_repository.dart';
 import 'domain/card_acquisition_record.dart';
 import 'domain/match_history_repository.dart';
 import 'domain/match_record.dart';
@@ -14,7 +16,14 @@ import 'domain/match_record.dart';
 final matchHistoryRepositoryProvider = Provider<MatchHistoryRepository?>((ref) {
   final user = ref.watch(sessionProvider).value;
   return switch (user) {
-    Student(:final username) => LocalMatchHistoryRepository(username: username),
+    Student(:final username) =>
+      SupabaseConfig.isConfigured && SupabaseConfig.isInitialized
+          // Con Supabase, las partidas se envían a la nube (API-18) y el
+          // historial junta las de la nube (API-19) con las pendientes.
+          ? SupabaseMatchHistoryRepository(
+              local: LocalMatchHistoryRepository(username: username),
+            )
+          : LocalMatchHistoryRepository(username: username),
     _ => null,
   };
 });

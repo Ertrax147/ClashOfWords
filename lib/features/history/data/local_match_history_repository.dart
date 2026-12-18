@@ -45,6 +45,21 @@ class LocalMatchHistoryRepository implements MatchHistoryRepository {
     return records;
   }
 
+  /// Marca como enviadas a la nube (API-18) las partidas con esos [ids].
+  Future<void> markSynced(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final stored = _read(prefs);
+    var changed = false;
+    for (final json in stored) {
+      if (ids.contains(json['id']) && json['sincronizada'] != true) {
+        json['sincronizada'] = true;
+        changed = true;
+      }
+    }
+    if (changed) await prefs.setString(_key, jsonEncode(stored));
+  }
+
   List<Map<String, dynamic>> _read(SharedPreferences prefs) {
     final raw = prefs.getString(_key);
     if (raw == null) return [];

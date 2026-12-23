@@ -17,10 +17,15 @@ class ClashResultBanner extends StatefulWidget {
     super.key,
     required this.result,
     this.local = humanPlayer,
+    this.delay = Duration.zero,
   });
 
   /// Jugador de esta tablet, para decir "You win" o "You lose".
   final Player local;
+
+  /// Cuánto espera antes de aparecer, para no contar el resultado antes del
+  /// golpe. Solo cuenta el valor con que se creó el aviso.
+  final Duration delay;
 
   /// Lo que dura la animación de entrada.
   static const entrance = Duration(milliseconds: 450);
@@ -34,10 +39,15 @@ class ClashResultBanner extends StatefulWidget {
 
 class _ClashResultBannerState extends State<ClashResultBanner>
     with SingleTickerProviderStateMixin {
+  late final Duration _delay = widget.delay;
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: ClashResultBanner.entrance,
+    duration: _delay + ClashResultBanner.entrance,
   );
+
+  /// Parte de la animación que es pura espera.
+  double get _wait =>
+      _delay.inMilliseconds / _controller.duration!.inMilliseconds;
 
   @override
   void didChangeDependencies() {
@@ -61,10 +71,19 @@ class _ClashResultBannerState extends State<ClashResultBanner>
     final scale = Tween(
       begin: 0.6,
       end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: Interval(_wait, 1, curve: Curves.easeOutBack),
+      ),
+    );
     final opacity = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0, 0.6, curve: Curves.easeOut),
+      curve: Interval(
+        _wait,
+        _wait + 0.6 * (1 - _wait),
+        curve: Curves.easeOut,
+      ),
     );
     return FadeTransition(
       opacity: opacity,

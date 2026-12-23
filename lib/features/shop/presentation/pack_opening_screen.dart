@@ -14,7 +14,7 @@ import '../../catalog/catalog_providers.dart';
 import '../../catalog/domain/card_catalog.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../../../core/theme/rarity_colors.dart';
-import 'pack_effects.dart';
+import 'pack_3d.dart';
 import 'reveal_widgets.dart';
 
 export 'reveal_widgets.dart' show rarityGlow;
@@ -159,7 +159,7 @@ class _PackOpeningViewState extends ConsumerState<PackOpeningView>
 
   void _onTorn() {
     if (_torn) return;
-    HapticFeedback.lightImpact();
+    HapticFeedback.mediumImpact();
     final reduced = AppMotion.reduced(context);
     setState(() {
       _torn = true;
@@ -959,34 +959,44 @@ class _PackStage extends StatelessWidget {
                   ),
                 ),
               ),
-            // Las cartas: salen por arriba del sobre (que va por delante) y
-            // después bajan al centro y crecen.
-            if (torn && showStack)
-              AnimatedBuilder(
-                animation: flight,
-                builder: (context, child) {
-                  final t = flight.value;
-                  final rise = Curves.easeOutCubic.transform(
-                    (t / 0.32).clamp(0.0, 1.0),
-                  );
-                  final settle = Curves.easeInOutCubic.transform(
-                    ((t - 0.4) / 0.5).clamp(0.0, 1.0),
-                  );
-                  final scale = startScale + (1 - startScale) * settle;
-                  final dy = -packHeight * 0.4 * rise * (1 - settle);
-                  return Transform.translate(
-                    offset: Offset(0, dy),
-                    child: Transform.scale(scale: scale, child: child),
-                  );
-                },
-                child: _CardStack(
-                  ids: ids,
-                  catalog: catalog,
-                  cardHeight: cardHeight,
-                  current: current,
-                  onAdvance: onAdvance,
-                ),
+            // El sobre 3D, con las cartas adentro: salen por arriba, el sobre
+            // cae y ellas bajan al centro y crecen.
+            Positioned.fill(
+              child: TearablePack(
+                height: packHeight,
+                glow: glow,
+                flight: flight,
+                tearNow: tearNow,
+                onTorn: onTorn,
+                contents: torn && showStack
+                    ? AnimatedBuilder(
+                        animation: flight,
+                        builder: (context, child) {
+                          final t = flight.value;
+                          final rise = Curves.easeOutCubic.transform(
+                            (t / 0.32).clamp(0.0, 1.0),
+                          );
+                          final settle = Curves.easeInOutCubic.transform(
+                            ((t - 0.4) / 0.5).clamp(0.0, 1.0),
+                          );
+                          final scale = startScale + (1 - startScale) * settle;
+                          final dy = -packHeight * 0.4 * rise * (1 - settle);
+                          return Transform.translate(
+                            offset: Offset(0, dy),
+                            child: Transform.scale(scale: scale, child: child),
+                          );
+                        },
+                        child: _CardStack(
+                          ids: ids,
+                          catalog: catalog,
+                          cardHeight: cardHeight,
+                          current: current,
+                          onAdvance: onAdvance,
+                        ),
+                      )
+                    : null,
               ),
+            ),
             // Pista bajo el mazo, igual que en el foco de las raras.
             if (torn && showStack)
               Positioned(
@@ -1000,34 +1010,6 @@ class _PackStage extends StatelessWidget {
                   child: const _SwipeHint(),
                 ),
               ),
-            // El sobre: se corta y, cuando las cartas ya salieron, cae.
-            AnimatedBuilder(
-              animation: flight,
-              builder: (context, child) {
-                final t = flight.value;
-                final drop = Curves.easeIn.transform(
-                  ((t - 0.3) / 0.4).clamp(0.0, 1.0),
-                );
-                if (drop >= 1) return const SizedBox.shrink();
-                return Opacity(
-                  opacity: (1 - drop * 0.8).clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(0, packHeight * 1.1 * drop),
-                    child: child,
-                  ),
-                );
-              },
-              child: IgnorePointer(
-                ignoring: torn,
-                child: TearablePack(
-                  key: const ValueKey('pack-sealed'),
-                  height: packHeight,
-                  glow: glow,
-                  tearNow: tearNow,
-                  onTorn: onTorn,
-                ),
-              ),
-            ),
           ],
         );
       },

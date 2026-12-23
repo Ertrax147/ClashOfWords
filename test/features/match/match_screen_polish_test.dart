@@ -5,6 +5,7 @@ import 'package:clash_of_words/features/match/presentation/widgets/card_piles.da
 import 'package:clash_of_words/features/match/presentation/widgets/card_view.dart';
 import 'package:clash_of_words/features/match/presentation/widgets/clash_result_banner.dart';
 import 'package:clash_of_words/features/match/presentation/widgets/player_colors.dart';
+import 'package:clash_of_words/features/match/presentation/widgets/move_layer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,10 +95,12 @@ void main() {
         humanColor,
       );
 
-      await tester.pump(ClashResultBanner.entrance);
-      expect(fade().opacity.value, 1);
+      // No se adelanta al golpe: aparece cuando ya pasó.
+      await tester.pump(MoveLayer.clashImpactAt);
+      expect(fade().opacity.value, lessThan(1));
 
       await tester.pumpAndSettle();
+      expect(fade().opacity.value, 1);
       expect(find.text('You win the Clash by Rarity.'), findsOne);
     });
 

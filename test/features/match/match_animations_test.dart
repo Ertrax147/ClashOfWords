@@ -265,7 +265,7 @@ void main() {
       },
     );
 
-    testWidgets('does not strike on a Tie', (tester) async {
+    testWidgets('bounces both Creatures on a Tie and leaves them in place', (tester) async {
       final mine = creatureOf(catalog, Rarity.common, 0);
       final theirs = catalog.cardsOf<Creature>().firstWhere(
         (c) =>
@@ -291,11 +291,18 @@ void main() {
       final startMineY = tester.getCenter(ghostOf(mine)).dy;
       final startTheirsY = tester.getCenter(ghostOf(theirs)).dy;
 
-      await tester.pump(
-        MoveLayer.clashLift + MoveLayer.clashPoise + MoveLayer.clashStrike,
-      );
-      expect(tester.getCenter(ghostOf(mine)).dy, closeTo(startMineY, 1));
-      expect(tester.getCenter(ghostOf(theirs)).dy, closeTo(startTheirsY, 1));
+      // Chocan a medio camino: ninguna llega al lugar de la otra.
+      await tester.pump(MoveLayer.clashImpactAt);
+      final hitMineY = tester.getCenter(ghostOf(mine)).dy;
+      final hitTheirsY = tester.getCenter(ghostOf(theirs)).dy;
+      expect(hitMineY, lessThan(startMineY - 5));
+      expect(hitTheirsY, greaterThan(startTheirsY + 5));
+      expect(hitMineY, greaterThan(hitTheirsY));
+
+      // Y vuelven a su casilla antes de apartarse.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getCenter(ghostOf(mine)).dy, closeTo(startMineY, 2));
+      expect(tester.getCenter(ghostOf(theirs)).dy, closeTo(startTheirsY, 2));
 
       await tester.pumpAndSettle();
       expect(find.byType(MoveLayer), findsNothing);

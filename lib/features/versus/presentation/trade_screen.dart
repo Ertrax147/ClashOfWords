@@ -7,6 +7,7 @@ import '../../match/presentation/match_controller.dart';
 import '../../match/presentation/widgets/card_view.dart';
 import '../domain/card_trade.dart';
 import '../versus_providers.dart';
+import 'trade_animation.dart';
 
 /// Intercambio de cartas al terminar una partida 1 vs 1 (RF-13, CU-07).
 ///
@@ -48,11 +49,17 @@ class _TradeScreenState extends ConsumerState<TradeScreen> {
         onDone: widget.onDone,
       );
     } else if (trade.record case final record?) {
-      body = _Result(
-        record: record,
+      GameCard? card(String? id) => id == null ? null : catalog.byId(id)?.card;
+      body = TradeReveal(
+        received: card(record.receivedCardId),
+        given: card(record.givenCardId),
         catalog: catalog,
-        rival: rival,
-        onDone: widget.onDone,
+        child: _Result(
+          record: record,
+          catalog: catalog,
+          rival: rival,
+          onDone: widget.onDone,
+        ),
       );
     } else if (!trade.iWon) {
       body = _Message(

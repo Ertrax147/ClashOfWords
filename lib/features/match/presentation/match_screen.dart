@@ -16,6 +16,7 @@ import 'widgets/clash_result_banner.dart';
 import 'widgets/commitment_overlay.dart';
 import 'widgets/event_overlay.dart';
 import 'widgets/hand_fan.dart';
+import 'widgets/match_finale.dart';
 import 'widgets/match_log_panel.dart';
 import 'widgets/move_layer.dart';
 import 'widgets/overlap_row.dart';
@@ -71,18 +72,37 @@ class MatchScreen extends ConsumerWidget {
                     );
                     return Row(
                       children: [
-                        _TrophyColumn(view: view, cardHeight: cardHeight * 0.7),
                         Expanded(
-                          // Si la ventana es angosta, la mesa se achica en
-                          // vez de salirse de la pantalla.
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: _Board(
-                              view: view,
-                              cardHeight: cardHeight,
-                              gap: _gap,
-                              middleStrip: _middleStrip,
-                            ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Row(
+                                children: [
+                                  _TrophyColumn(
+                                    view: view,
+                                    cardHeight: cardHeight * 0.7,
+                                  ),
+                                  Expanded(
+                                    // Si la ventana es angosta, la mesa se
+                                    // achica en vez de salirse de la pantalla.
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: _Board(
+                                        view: view,
+                                        cardHeight: cardHeight,
+                                        gap: _gap,
+                                        middleStrip: _middleStrip,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              // El final va solo sobre la mesa: los botones
+                              // del panel se pueden tocar desde el principio.
+                              if (view.match.phase == MatchPhase.finished &&
+                                  !view.animating)
+                                Positioned.fill(child: _finale(view)),
+                            ],
                           ),
                         ),
                         SizedBox(
@@ -143,6 +163,27 @@ class MatchScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  /// Celebración del final de la partida, según cómo le fue al estudiante.
+  static Widget _finale(MatchViewState view) {
+    final local = view.localPlayer;
+    final winner = view.match.result.winner;
+    final area = view.match.area(local);
+    final outcome = winner == null
+        ? MatchOutcome.draw
+        : winner == local
+        ? MatchOutcome.win
+        : MatchOutcome.lose;
+    // Al ganar se juntan los trofeos; al perder, las cartas propias.
+    final cards = outcome == MatchOutcome.lose
+        ? area.discardStack
+        : area.trophyStack;
+    return MatchFinale(
+      outcome: outcome,
+      cards: [for (final card in cards) card.card],
+      catalog: view.catalog,
     );
   }
 
@@ -419,6 +460,10 @@ class _Board extends StatelessWidget {
         key: ValueKey(view.log.where(isClashHeader).length),
         result: result,
         local: view.localPlayer,
+        // El resultado se cuenta cuando ya pasó el golpe.
+        delay: view.animating
+            ? MoveLayer.clashImpactAt + const Duration(milliseconds: 300)
+            : Duration.zero,
       );
     }
     // Al terminar la partida se explica por qué terminó.
